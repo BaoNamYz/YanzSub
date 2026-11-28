@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>DuazTube Pro Dashboard</title>
+  <link rel="icon" href="icon.svg" />
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body class="theme-starlight">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <img src="icon.svg" alt="DuazTube Pro" class="brand-logo" />
+      <div>
+        <div class="brand-name">DuazTube Pro</div>
+        <div class="brand-ver">v3.0.0</div>
+      </div>
+    </div>
+
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="nav-search" data-i18n-placeholder="search_placeholder" placeholder="Tìm trong cài đặt" />
+    </div>
+
+    <nav class="nav-menu">
+      <div class="nav-group-label" data-i18n="nav_grp_general">CHUNG</div>
+      <button class="nav-item active" data-tab="overview"><span>✨</span> <span data-i18n="nav_overview">Tổng quan &amp; Geo-IP</span></button>
+      <button class="nav-item" data-tab="appearance"><span>🎨</span> <span data-i18n="nav_appearance">Giao diện phụ đề</span></button>
+
+      <div class="nav-group-label" data-i18n="nav_grp_services">DỊCH VỤ &amp; AI</div>
+      <button class="nav-item" data-tab="providers"><span>⚡</span> <span data-i18n="nav_providers">Cấu hình trình dịch</span></button>
+      <button class="nav-item" data-tab="prompts"><span>📜</span> <span data-i18n="nav_prompts">Lời nhắc AI (Prompt)</span></button>
+
+      <div class="nav-group-label" data-i18n="nav_grp_data">DỮ LIỆU</div>
+      <button class="nav-item" data-tab="srt"><span>📂</span> <span data-i18n="nav_srt">Nạp file .SRT / .VTT</span></button>
+      <button class="nav-item" data-tab="vocab"><span>⭐</span> <span data-i18n="nav_vocab">Từ vựng đã lưu</span></button>
+      <button class="nav-item" data-tab="backup"><span>💾</span> <span data-i18n="nav_backup">Cache &amp; Sao lưu</span></button>
+    </nav>
+  </aside>
+
+  <main class="main-content">
+    <section id="tab-overview" class="tab-section active">
+      <h1 class="page-title" data-i18n="ov_title">Tổng quan</h1>
+      <p class="page-subtitle" data-i18n="ov_subtitle">Tự động nhận diện quốc gia theo IP, tự ẩn phụ đề cùng ngôn ngữ &amp; cấu hình toàn cục</p>
+
+      <div class="overview-grid">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div class="hero-icon">✦</div>
+            <div>
+              <div class="hero-title">DuazTube Pro v3.0</div>
+              <div class="hero-desc" data-i18n="ov_hero_desc">Dịch phụ đề đa ngôn ngữ thông minh cho YouTube, Shorts, YT Music &amp; Bilibili</div>
+            </div>
+          </div>
+          <div class="hero-stats" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="stat-pill" id="pill-provider">
+              <div class="stat-label" data-i18n="ov_stat_provider">Dịch vụ dịch</div>
+              <div class="stat-value" id="ov-provider-name">Google Translate</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label" data-i18n="ov_stat_lang">Ngôn ngữ đích</div>
+              <div class="stat-value" id="ov-lang-name">Auto → ...</div>
+            </div>
+            <div class="stat-pill" id="pill-geo" title="Bấm để quét lại IP">
+              <div class="stat-label" data-i18n="ov_stat_geo">Vị trí IP &amp; Tự ẩn</div>
+              <div class="stat-value" id="ov-geo-name">Đang dò IP...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="shortcuts-card">
+          <div class="card-heading" data-i18n="ov_shortcuts">Phím tắt trên Video</div>
+          <div class="shortcut-row"><span data-i18n="sc_prev">Câu phụ đề trước</span><kbd>A</kbd></div>
+          <div class="shortcut-row"><span data-i18n="sc_play">Phát / Tạm dừng / Lặp lại</span><kbd>S</kbd></div>
+          <div class="shortcut-row"><span data-i18n="sc_next">Câu phụ đề tiếp theo</span><kbd>D</kbd></div>
+          <div class="shortcut-row"><span data-i18n="sc_sync">Chỉnh lệch giờ ±0.5s</span><span><kbd>[</kbd> <kbd>]</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="sc_click">Tra nghĩa &amp; Lưu từ vựng</span><kbd data-i18n="sc_click_key">Click từ</kbd></div>
+        </div>
+      </div>
+
+      <div class="quick-actions">
+        <button id="btn-refresh-geo" class="pill-btn">🌐 Quét lại IP quốc gia</button>
+        <button id="btn-quick-import" class="pill-btn" data-i18n="btn_import">⬆ Nhập</button>
+        <button id="btn-quick-export" class="pill-btn" data-i18n="btn_export">⬇ Xuất</button>
+        <a href="https://www.youtube.com" target="_blank" class="pill-btn" data-i18n="btn_open_yt">▶ Mở YouTube</a>
+      </div>
+
+      <div class="section-label" data-i18n="nav_grp_general">CHUNG</div>
+      <div class="settings-list">
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_ui_lang">Ngôn ngữ giao diện</div>
+            <div class="setting-desc" data-i18n="set_ui_lang_desc">Ngôn ngữ hiển thị của Dashboard và Popup DuazTube Pro</div>
+          </div>
+          <select id="opt-ui-lang" class="ctrl-select">
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">English</option>
+            <option value="zh">简体中文</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_target_lang">Ngôn ngữ dịch đích (60+ ngôn ngữ)</div>
+            <div class="setting-desc" data-i18n="set_target_lang_desc">Để Auto sẽ tự chọn theo IP quốc gia / trình duyệt</div>
+          </div>
+          <select id="opt-target-lang" class="ctrl-select"></select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_autoskip">Tự ẩn phụ đề nếu video trùng ngôn ngữ của bạn (Toàn cầu)</div>
+            <div class="setting-desc" data-i18n="set_autoskip_desc">Tự phát hiện IP quốc gia &amp; ngôn ngữ video — cùng ngôn ngữ sẽ không bật phụ đề</div>
+          </div>
+          <select id="opt-auto-skip" class="ctrl-select">
+            <option value="true" data-i18n="btn_on">Bật</option>
+            <option value="false" data-i18n="btn_off">Tắt</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_autofallback">Tự động dự phòng sang Google/Bing khi AI lỗi</div>
+            <div class="setting-desc" data-i18n="set_autofallback_desc">Tránh bị đứng phụ đề giữa chừng nếu API AI gặp giới hạn 429 hoặc timeout</div>
+          </div>
+          <select id="opt-auto-fallback" class="ctrl-select">
+            <option value="true" data-i18n="btn_on">Bật</option>
+            <option value="false" data-i18n="btn_off">Tắt</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_sponsorblock">SponsorBlock tự bù lệch Intro MV</div>
+            <div class="setting-desc" data-i18n="set_sponsorblock_desc">Tự động căn thời gian lời nhạc bỏ qua đoạn intro đầu MV</div>
+          </div>
+          <select id="opt-sponsorblock" class="ctrl-select">
+            <option value="true" data-i18n="btn_on">Bật</option>
+            <option value="false" data-i18n="btn_off">Tắt</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_theme">Chủ đề giao diện</div>
+            <div class="setting-desc" data-i18n="set_theme_desc">Chọn phong cách Starlight Night hoặc Tối Hiện Đại</div>
+          </div>
+          <select id="opt-theme" class="ctrl-select">
+            <option value="starlight" data-i18n="theme_starlight">Starlight Night (Ánh Sao)</option>
+            <option value="classic" data-i18n="theme_classic">Tối Hiện Đại (Dark Classic)</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_hide_yt">Tự động ẩn phụ đề gốc của YouTube</div>
+            <div class="setting-desc" data-i18n="set_hide_yt_desc">Chỉ ẩn khi DuazTube Pro đang bật</div>
+          </div>
+          <select id="opt-hide-yt" class="ctrl-select">
+            <option value="true" data-i18n="btn_on">Bật</option>
+            <option value="false" data-i18n="btn_off">Tắt</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_merge">Tự động gộp các mảnh câu quá ngắn (1–2 từ)</div>
+            <div class="setting-desc" data-i18n="set_merge_desc">Giúp phụ đề tự động liền mạch hơn trước khi gửi đi dịch</div>
+          </div>
+          <select id="opt-merge-short" class="ctrl-select">
+            <option value="true" data-i18n="btn_on">Bật</option>
+            <option value="false" data-i18n="btn_off">Tắt</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="set_autopause">Mặc định tự động dừng sau mỗi câu</div>
+            <div class="setting-desc" data-i18n="set_autopause_desc">Hỗ trợ luyện nghe chép chính tả / shadowing</div>
+          </div>
+          <select id="opt-auto-pause" class="ctrl-select">
+            <option value="false" data-i18n="btn_off">Tắt</option>
+            <option value="true" data-i18n="btn_on">Bật</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-appearance" class="tab-section">
+      <h1 class="page-title" data-i18n="ap_page_title">Giao diện phụ đề</h1>
+      <p class="page-subtitle" data-i18n="ap_page_sub">Tối ưu gọn gàng, thoáng mắt, hỗ trợ đặt dưới khung video (0% che hình) và kéo thả trực tiếp</p>
+
+      <div class="preview-stage">
+        <div class="preview-badge" data-i18n="ap_preview_badge">Xem trước trực tiếp</div>
+        <div id="preview-overlay" class="preview-overlay">
+          <div id="pv-orig" class="pv-orig">Learning a new language opens up a whole new world.</div>
+          <div id="pv-trans" class="pv-trans">Học một ngôn ngữ mới sẽ mở ra cả một thế giới mới.</div>
+        </div>
+      </div>
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_style_label">Kiểu hiển thị (Không che tầm nhìn)</div>
+            <div class="setting-desc">Cinema siêu thoáng / Chữ viền 0% nền / Đặt dưới khung video (0% che hình)</div>
+          </div>
+          <select id="ap-style" class="ctrl-select">
+            <option value="cinema" data-i18n="ap_style_cinema">Cinema Siêu Thoáng (Mặc định)</option>
+            <option value="outline" data-i18n="ap_style_outline">Chữ Viền 0% Nền (Siêu gọn)</option>
+            <option value="below" data-i18n="ap_style_below">Đặt Dưới Khung Video (0% che hình)</option>
+            <option value="frosted" data-i18n="ap_style_frosted">Kính Mờ Nhẹ (Frosted Glass)</option>
+            <option value="classic" data-i18n="ap_style_classic">Khung Starlight Cổ Điển</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_sub_order">Thứ tự dòng phụ đề</div>
+            <div class="setting-desc">Chọn đưa bản dịch lên trên hoặc để ngoại ngữ ở trên</div>
+          </div>
+          <select id="ap-sub-order" class="ctrl-select">
+            <option value="orig-first" data-i18n="ap_order_orig">Gốc trên • Dịch dưới</option>
+            <option value="trans-first" data-i18n="ap_order_trans">Dịch trên • Gốc dưới</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_dodge_lbl">Tự hạ sát đáy khi thanh điều khiển ẩn</div>
+            <div class="setting-desc" data-i18n="ap_dodge_desc">Giải phóng tối đa tầm nhìn video khi đang xem toàn màn hình</div>
+          </div>
+          <select id="ap-control-dodge" class="ctrl-select">
+            <option value="true" data-i18n="btn_on">Bật</option>
+            <option value="false" data-i18n="btn_off">Tắt</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_display_mode">Chế độ hiển thị</div>
+            <div class="setting-desc" data-i18n="ap_mode_both">Song ngữ (Gốc + Bản dịch)</div>
+          </div>
+          <select id="ap-mode" class="ctrl-select">
+            <option value="both" data-i18n="ap_mode_both">Song ngữ (Gốc + Bản dịch)</option>
+            <option value="orig" data-i18n="ap_mode_orig">Chỉ hiển thị ngoại ngữ</option>
+            <option value="trans" data-i18n="ap_mode_trans">Chỉ hiển thị bản dịch</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name"><span data-i18n="ap_orig_size_lbl">Cỡ chữ ngoại ngữ</span> (<span id="ap-orig-size-val">20px</span>)</div>
+            <div class="setting-desc" data-i18n="ap_orig_size_desc">Kích thước chữ gốc (tự co giãn theo kích thước cửa sổ / Fullscreen)</div>
+          </div>
+          <input type="range" id="ap-orig-size" min="13" max="34" step="1" class="ctrl-range" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name"><span data-i18n="ap_trans_size_lbl">Cỡ chữ bản dịch</span> (<span id="ap-trans-size-val">16px</span>)</div>
+            <div class="setting-desc" data-i18n="ap_trans_size_desc">Kích thước dòng phụ đề dịch</div>
+          </div>
+          <input type="range" id="ap-trans-size" min="12" max="28" step="1" class="ctrl-range" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_colors_lbl">Màu chữ gốc &amp; Màu chữ bản dịch</div>
+            <div class="setting-desc" data-i18n="ap_colors_desc">Tùy chọn màu chữ dễ đọc theo sở thích</div>
+          </div>
+          <div class="color-pair">
+            <label><span data-i18n="ap_color_orig_short">Gốc</span> <input type="color" id="ap-orig-color" /></label>
+            <label><span data-i18n="ap_color_trans_short">Dịch</span> <input type="color" id="ap-trans-color" /></label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name"><span data-i18n="ap_opacity_lbl">Độ mờ nền khung phụ đề</span> (<span id="ap-opacity-val">36%</span>)</div>
+            <div class="setting-desc" data-i18n="ap_opacity_desc">Mặc định 36% nhẹ mắt; kéo về 0% để trong suốt hoàn toàn</div>
+          </div>
+          <input type="range" id="ap-opacity" min="0" max="90" step="2" class="ctrl-range" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name"><span data-i18n="ap_bottom_lbl">Khoảng cách từ đáy khi hiện thanh điều khiển</span> (<span id="ap-bottom-val">56px</span>)</div>
+            <div class="setting-desc" data-i18n="ap_bottom_desc">Khi thanh điều khiển ẩn đi, phụ đề sẽ tự hạ sát đáy</div>
+          </div>
+          <input type="range" id="ap-bottom" min="10" max="200" step="4" class="ctrl-range" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name"><span data-i18n="ap_max_width_lbl">Độ rộng khung phụ đề</span> (<span id="ap-width-val">82%</span>)</div>
+            <div class="setting-desc" data-i18n="ap_max_width_desc">Thu gọn khoảng 78–85% giúp mắt đọc nhanh mà không che góc video</div>
+          </div>
+          <input type="range" id="ap-max-width" min="40" max="98" step="2" class="ctrl-range" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_glow_lbl">Hiệu ứng phát sáng (Lyric Glow)</div>
+            <div class="setting-desc" data-i18n="ap_glow_desc">Chữ tự chạy sáng phát quang theo nhịp phụ đề</div>
+          </div>
+          <select id="ap-glow-mode" class="ctrl-select">
+            <option value="none" data-i18n="ap_glow_none" selected>Tắt</option>
+            <option value="lyric" data-i18n="ap_glow_spotify">Lyric Glow</option>
+            <option value="wave" data-i18n="ap_glow_wave">Lyric Glow + Wave</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name"><span data-i18n="ap_glow_speed_lbl">Tốc độ sáng</span> (<span id="ap-glow-speed-val">1.0x</span>)</div>
+            <div class="setting-desc" data-i18n="ap_glow_speed_desc">Chỉnh nhanh hơn cho nhạc nhanh hoặc chậm hơn cho hội thoại</div>
+          </div>
+          <input type="range" id="ap-glow-speed" min="0.5" max="3.0" step="0.1" class="ctrl-range" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="ap_glow_color_lbl">Màu hiệu ứng phát sáng (Glow)</div>
+            <div class="setting-desc" data-i18n="ap_glow_color_desc">Chọn màu chữ và hào quang khi hiệu ứng Lyric Glow đang chạy</div>
+          </div>
+          <div class="glow-color-ctrl">
+            <button type="button" class="glow-swatch" data-color="#7ef7d6" style="background:#7ef7d6;" title="Ngọc bích"></button>
+            <button type="button" class="glow-swatch" data-color="#ffd166" style="background:#ffd166;" title="Vàng ánh kim"></button>
+            <button type="button" class="glow-swatch" data-color="#ff7eb6" style="background:#ff7eb6;" title="Hồng Neon"></button>
+            <button type="button" class="glow-swatch" data-color="#60a5fa" style="background:#60a5fa;" title="Xanh băng"></button>
+            <button type="button" class="glow-swatch" data-color="#c084fc" style="background:#c084fc;" title="Tím tinh vân"></button>
+            <input type="color" id="ap-glow-color" value="#7ef7d6" style="width:36px;height:28px;border:1px solid var(--border);border-radius:6px;background:none;cursor:pointer;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button id="ap-reset" class="pill-btn" data-i18n="ap_reset">↺ Khôi phục mặc định</button>
+      </div>
+    </section>
+
+    <section id="tab-providers" class="tab-section">
+      <h1 class="page-title" data-i18n="pv_page_title">Cấu hình dịch vụ &amp; AI</h1>
+      <p class="page-subtitle" data-i18n="pv_page_sub">AI đọc kèm 3 câu ngữ cảnh trước đó &amp; tiêu đề video để dịch sát nghĩa và chuẩn ngôi xưng</p>
+
+      <div class="settings-list" style="margin-bottom: 18px;">
+        <div class="setting-row">
+          <div>
+            <div class="setting-name" data-i18n="pv_active_lbl">Trình dịch đang sử dụng</div>
+            <div class="setting-desc" data-i18n="pv_active_desc">AI (Gemini, Groq, Ollama, OpenRouter/DeepSeek) dịch mượt nhất cho mọi cặp ngôn ngữ</div>
+          </div>
+          <select id="pv-provider" class="ctrl-select">
+            <option value="google">Google Translate</option>
+            <option value="microsoft">Bing / Microsoft</option>
+            <option value="mymemory">MyMemory</option>
+            <option value="gemini">AI Google Gemini</option>
+            <option value="groq">AI Groq Llama 3.3</option>
+            <option value="ollama">AI Ollama Local</option>
+            <option value="custom">AI Custom (OpenAI / OpenRouter / DeepSeek)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="provider-cards">
+        <div class="provider-card">
+          <div class="pc-title">🌐 MyMemory</div>
+          <div class="pc-field"><label>Email (optional, 5,000 → 50,000 chars/day)</label><input type="text" id="pv-mymemory-email" placeholder="example@gmail.com" /></div>
+        </div>
+        <div class="provider-card">
+          <div class="pc-title">✦ Google Gemini (aistudio.google.com)</div>
+          <div class="pc-grid">
+            <div class="pc-field"><label>API Key</label><input type="password" id="pv-gemini-key" placeholder="AIzaSy..." /></div>
+            <div class="pc-field"><label>Model</label><input type="text" id="pv-gemini-model" placeholder="gemini-2.5-flash" /></div>
+          </div>
+        </div>
+        <div class="provider-card">
+          <div class="pc-title">⚡ Groq Cloud (console.groq.com)</div>
+          <div class="pc-grid">
+            <div class="pc-field"><label>API Key</label><input type="password" id="pv-groq-key" placeholder="gsk_..." /></div>
+            <div class="pc-field"><label>Model</label><input type="text" id="pv-groq-model" placeholder="llama-3.3-70b-versatile" /></div>
+          </div>
+        </div>
+        <div class="provider-card">
+          <div class="pc-title">💻 Ollama Local</div>
+          <div class="pc-grid">
+            <div class="pc-field"><label>Base URL (OLLAMA_ORIGINS=*)</label><input type="text" id="pv-ollama-url" placeholder="http://localhost:11434" /></div>
+            <div class="pc-field"><label>Model</label><input type="text" id="pv-ollama-model" placeholder="qwen2.5:7b" /></div>
+          </div>
+        </div>
+        <div class="provider-card">
+          <div class="pc-title">🔌 Custom API (OpenAI / OpenRouter / DeepSeek)</div>
+          <div class="pc-grid-3">
+            <div class="pc-field"><label>Endpoint URL</label><input type="text" id="pv-custom-url" placeholder="https://openrouter.ai/api/v1/chat/completions" /></div>
+            <div class="pc-field"><label>API Key</label><input type="password" id="pv-custom-key" placeholder="sk-..." /></div>
+            <div class="pc-field"><label>Model</label><input type="text" id="pv-custom-model" placeholder="google/gemini-2.0-flash-exp:free" /></div>
+          </div>
+        </div>
+        <div class="provider-card">
+          <div class="pc-title">🎙 AI Whisper (Speech-to-Text)</div>
+          <div class="pc-grid-3">
+            <div class="pc-field"><label>Mode</label><select id="pv-whisper-mode" class="ctrl-select" style="min-width:100%;"><option value="groq">Groq Whisper (Free with Groq Key)</option><option value="local">Local Whisper</option></select></div>
+            <div class="pc-field"><label>Video Speech Language</label><select id="pv-whisper-lang" class="ctrl-select" style="min-width:100%;"></select></div>
+            <div class="pc-field"><label>Local URL</label><input type="text" id="pv-whisper-url" placeholder="http://localhost:8000/v1/audio/transcriptions" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button id="btn-save-providers" class="primary-btn" data-i18n="pv_save_btn">💾 Lưu cấu hình dịch vụ</button>
+        <button id="btn-test-provider" class="pill-btn" data-i18n="pv_test_btn">🧪 Dịch thử câu mẫu</button>
+        <span id="test-result" class="test-result"></span>
+      </div>
+    </section>
+
+    <section id="tab-prompts" class="tab-section">
+      <h1 class="page-title" data-i18n="pr_page_title">Quản lý lời nhắc AI (Prompt)</h1>
+      <p class="page-subtitle" data-i18n="pr_page_sub">Tùy chỉnh cách AI dịch phụ đề</p>
+      <div class="provider-card">
+        <div class="pc-title" data-i18n="pr_box_title">Lời nhắc hệ thống (Dùng {{targetLang}} để chèn tên ngôn ngữ đích)</div>
+        <textarea id="pr-custom-prompt" rows="6" class="prompt-textarea"></textarea>
+        <div class="action-bar" style="margin-top: 12px; margin-bottom: 0;">
+          <button id="btn-save-prompt" class="primary-btn" data-i18n="pr_save_btn">💾 Lưu Prompt</button>
+          <button id="btn-reset-prompt" class="pill-btn" data-i18n="pr_reset_btn">↺ Xóa về mặc định</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-srt" class="tab-section">
+      <h1 class="page-title" data-i18n="srt_page_title">Nạp phụ đề .SRT / .VTT</h1>
+      <p class="page-subtitle" data-i18n="srt_page_sub">Gắn file phụ đề từ máy tính vào video YouTube / Bilibili đang mở</p>
+      <div class="provider-card">
+        <div class="pc-title" data-i18n="srt_box_title">1. Chọn file .srt hoặc .vtt (hoặc dán nội dung phụ đề vào ô dưới)</div>
+        <div class="action-bar" style="margin-bottom: 12px;">
+          <input type="file" id="srt-file-input" accept=".srt,.vtt,.txt" />
+          <select id="srt-src-lang" class="ctrl-select"></select>
+        </div>
+        <textarea id="srt-raw-text" rows="8" class="prompt-textarea"></textarea>
+        <div class="action-bar" style="margin-top: 12px; margin-bottom: 0;">
+          <button id="btn-apply-srt" class="primary-btn" data-i18n="srt_apply_btn">▶ Gắn vào tab video đang mở</button>
+          <span id="srt-status" class="test-result"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-vocab" class="tab-section">
+      <h1 class="page-title" data-i18n="vb_page_title">Từ vựng đã lưu</h1>
+      <p class="page-subtitle" data-i18n="vb_page_sub">Bấm biểu tượng ☆ khi tra từ trên video để lưu vào đây ôn tập</p>
+      <div class="action-bar" style="margin-bottom: 14px;">
+        <button id="btn-export-csv" class="pill-btn" data-i18n="vb_export_csv">⬇ Xuất CSV (Anki / Excel)</button>
+        <button id="btn-clear-vocab" class="pill-btn danger" data-i18n="vb_clear">🗑 Xóa toàn bộ</button>
+      </div>
+      <div id="vocab-list" class="vocab-list"></div>
+    </section>
+
+    <section id="tab-backup" class="tab-section">
+      <h1 class="page-title" data-i18n="bk_page_title">Bộ nhớ đệm (Cache) &amp; Sao lưu</h1>
+      <p class="page-subtitle" data-i18n="bk_page_sub">Cache dịch lưu bền vững trong IndexedDB giúp xem lại tức thì không tốn quota AI</p>
+
+      <div class="provider-card" style="margin-bottom: 18px;">
+        <div class="pc-title">⚡ IndexedDB Translation Cache</div>
+        <div class="action-bar" style="margin-bottom: 0;">
+          <span id="cache-count-badge" class="test-result">Đang kiểm tra...</span>
+          <button id="btn-clear-cache" class="pill-btn danger">🗑 Xóa bộ nhớ đệm dịch</button>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button id="btn-export-json" class="primary-btn" data-i18n="bk_export">⬇ Tải xuống bản sao lưu (.json)</button>
+        <button id="btn-import-json" class="pill-btn" data-i18n="bk_import">⬆ Nhập từ file (.json)</button>
+        <input type="file" id="file-import" accept=".json" style="display: none;" />
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" data-i18n="toast_saved">Đã lưu cài đặt!</div>
+  <script src="lang-db.js"></script>
+  <script src="i18n.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

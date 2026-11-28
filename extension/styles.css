@@ -1,0 +1,342 @@
+/* Hide native captions only when DuazTube Pro is active (never when auto-skipped) */
+body.lt-hide-yt-subs .ytp-caption-window-container { display: none !important; }
+body.lt-hide-yt-subs .bpx-player-subtitle-wrap,
+body.lt-hide-yt-subs .bili-subtitle-x-subtitle-panel,
+body.lt-hide-yt-subs .bili-subtitle-x-subtitle-panel-position,
+body.lt-hide-yt-subs .bilibili-player-video-subtitle {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ============================================================
+   FLOATING OVERLAY — UNOBTRUSIVE CINEMA DEFAULT
+   ============================================================ */
+#lt-overlay {
+  --lt-scale: 1;
+  --lt-orig-size: 20px;
+  --lt-trans-size: 16px;
+  --lt-orig-color: #f4f7fc;
+  --lt-trans-color: #fde68a;
+  --lt-bottom: 56px;
+  --lt-idle-bottom: 14px;
+  --lt-max-width: 82%;
+  --lt-bg-alpha: 0.36;
+  --lt-bg: rgba(8, 12, 22, var(--lt-bg-alpha));
+  --lt-border: transparent;
+  --lt-glow-color: #7ef7d6;
+  --lt-glow-rgb: 126, 247, 214;
+
+  position: absolute;
+  bottom: var(--lt-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  width: fit-content;
+  max-width: var(--lt-max-width);
+  box-sizing: border-box;
+  z-index: 60;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  padding: 5px 14px;
+  border-radius: 9px;
+  background: var(--lt-bg);
+  border: 1px solid var(--lt-border);
+  box-shadow: none;
+  pointer-events: auto;
+  user-select: text;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "PingFang SC", "Hiragino Sans", sans-serif;
+  transition: bottom 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, background-color 0.2s ease;
+}
+
+/* Automatically glides down to very bottom edge when YouTube/Bilibili control bar hides */
+#lt-overlay.lt-controls-hidden:not(.lt-custom-pos) {
+  bottom: var(--lt-idle-bottom);
+}
+
+/* Custom dragged position disables bottom-auto-glide */
+#lt-overlay.lt-custom-pos {
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.16s ease;
+}
+
+#lt-overlay.lt-dragging {
+  user-select: none;
+  cursor: grabbing;
+  outline: 1px dashed rgba(126, 247, 214, 0.7);
+}
+
+/* --- STYLE PRESETS --- */
+/* 1. Cinema Minimal (Default: minimal tint, crisp cinema outline, zero visual clutter) */
+#lt-overlay.lt-style-cinema {
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 2. Pure Outline (Zero background box — pure cinema text with strong outline) */
+#lt-overlay.lt-style-outline {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 3px 10px;
+}
+
+/* 3. Frosted Glass */
+#lt-overlay.lt-style-frosted {
+  background: rgba(10, 15, 28, var(--lt-bg-alpha));
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+  padding: 6px 16px;
+}
+
+/* 4. Classic Starlight Box */
+#lt-overlay.lt-style-classic {
+  background: rgba(14, 20, 36, var(--lt-bg-alpha));
+  border: 1px solid rgba(216, 180, 103, 0.42);
+  box-shadow: 0 6px 22px rgba(5, 8, 18, 0.5);
+  padding: 8px 18px;
+}
+
+/* --- BELOW-VIDEO DOCK (0% VIDEO OBSTRUCTION) --- */
+#lt-below-dock {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 4px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(14, 18, 28, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 54px;
+  position: relative;
+  z-index: 20;
+}
+
+#lt-below-dock #lt-overlay {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  max-width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+}
+
+/* --- HOVER MINI-TOOLBAR (INVISIBLE UNTIL HOVERED) --- */
+.lt-mini-bar {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(12, 17, 30, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+  z-index: 65;
+}
+
+#lt-overlay:hover .lt-mini-bar,
+#lt-overlay.lt-dragging .lt-mini-bar,
+.lt-mini-bar:hover {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+#lt-below-dock .lt-mini-bar {
+  top: 4px;
+  right: 8px;
+  left: auto;
+  transform: none;
+}
+
+.lt-mini-btn {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.lt-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.lt-mini-drag {
+  cursor: grab;
+  color: #94a3b8;
+  letter-spacing: -1px;
+}
+
+.lt-mini-drag:active {
+  cursor: grabbing;
+}
+
+.lt-mini-badge {
+  font-size: 10px;
+  color: #7ef7d6;
+  padding: 0 4px;
+  opacity: 0.9;
+}
+
+/* --- SUBTITLE TEXT LINES --- */
+.lt-lines-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.lt-lines-wrap.lt-trans-first {
+  flex-direction: column-reverse;
+}
+
+.lt-overlay-orig {
+  font-size: calc(var(--lt-orig-size) * var(--lt-scale));
+  font-weight: 600;
+  color: var(--lt-orig-color);
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.98),
+    0 0 6px rgba(0, 0, 0, 0.88),
+    1px 1px 1px rgba(0, 0, 0, 0.9),
+    -1px -1px 1px rgba(0, 0, 0, 0.65);
+}
+
+.lt-overlay-trans {
+  font-size: calc(var(--lt-trans-size) * var(--lt-scale));
+  font-weight: 500;
+  color: var(--lt-trans-color);
+  line-height: 1.3;
+  text-wrap: balance;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.98),
+    0 0 6px rgba(0, 0, 0, 0.88),
+    1px 1px 1px rgba(0, 0, 0, 0.9),
+    -1px -1px 1px rgba(0, 0, 0, 0.65);
+}
+
+/* --- WORD TOKENS & LYRIC GLOW --- */
+.lt-word {
+  cursor: pointer;
+  padding: 0 2px;
+  border-radius: 4px;
+  transition: color 0.07s ease-out, opacity 0.07s ease-out, text-shadow 0.07s ease-out, background-color 0.12s ease;
+}
+
+.lt-word.lt-word-cjk {
+  padding: 0;
+}
+
+.lt-word:hover {
+  opacity: 1 !important;
+  background-color: rgba(var(--lt-glow-rgb), 0.24);
+  color: var(--lt-glow-color) !important;
+}
+
+#lt-overlay.lt-glow-on .lt-word {
+  will-change: opacity, color, text-shadow;
+}
+
+#lt-overlay.lt-glow-on .lt-word.lt-dim {
+  opacity: 0.48;
+}
+
+#lt-overlay.lt-glow-on .lt-word.lt-sung {
+  opacity: 1;
+  color: var(--lt-orig-color);
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.35), 0 0 14px rgba(var(--lt-glow-rgb), 0.38), 0 2px 5px rgba(0, 0, 0, 0.95);
+}
+
+#lt-overlay.lt-glow-on .lt-word.lt-now {
+  opacity: 1;
+  color: var(--lt-glow-color);
+  text-shadow: 0 0 8px rgba(var(--lt-glow-rgb), 0.95), 0 0 18px rgba(var(--lt-glow-rgb), 0.78), 0 0 28px rgba(var(--lt-glow-rgb), 0.45);
+}
+
+@keyframes ltGlowWave {
+  0% { background-position: -120% 0; }
+  100% { background-position: 220% 0; }
+}
+
+#lt-overlay.lt-glow-wave .lt-overlay-trans {
+  background: linear-gradient(90deg, var(--lt-trans-color) 0%, #fff6d6 45%, var(--lt-trans-color) 90%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ltGlowWave var(--lt-wave-dur, 2.8s) linear infinite;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9));
+}
+
+/* --- FULLSCREEN-SAFE DICTIONARY POPUP --- */
+#lt-dict-popup {
+  position: fixed;
+  z-index: 2147483640;
+  min-width: 245px;
+  max-width: 340px;
+  background: linear-gradient(160deg, rgba(16, 22, 38, 0.97) 0%, rgba(23, 32, 56, 0.97) 100%);
+  backdrop-filter: blur(12px);
+  color: #eef3fb;
+  border: 1px solid rgba(216, 180, 103, 0.45);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 32px rgba(4, 7, 16, 0.78), 0 0 14px rgba(103, 232, 196, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.lt-popup-header { display: flex; justify-content: space-between; align-items: center; font-size: 16px; color: #67e8c4; margin-bottom: 4px; gap: 8px; }
+.lt-popup-actions { display: flex; gap: 5px; }
+.lt-speak-btn { background: rgba(216, 180, 103, 0.14); border: 1px solid rgba(216, 180, 103, 0.35); color: #eef3fb; cursor: pointer; font-size: 13px; padding: 2px 7px; border-radius: 6px; }
+.lt-speak-btn:hover { background: rgba(103, 232, 196, 0.22); }
+.lt-popup-phonetic { font-size: 12px; color: #a7b4cf; margin-bottom: 6px; }
+.lt-popup-meaning { font-size: 14.5px; font-weight: 600; color: #fde68a; margin-bottom: 8px; }
+.lt-popup-ai { background: rgba(103, 232, 196, 0.1); border-left: 3px solid #67e8c4; padding: 6px 8px; border-radius: 4px; font-size: 12.5px; color: #daf8ef; margin-bottom: 8px; line-height: 1.45; }
+.lt-popup-dict { border-top: 1px solid rgba(216, 180, 103, 0.25); padding-top: 6px; font-size: 12.5px; color: #c8d2e6; line-height: 1.45; }
+
+/* Shorts-specific compact positioning so it never collides with right action rail */
+.lt-is-shorts #lt-overlay:not(.lt-custom-pos) {
+  max-width: 78% !important;
+  left: 44% !important;
+  bottom: 92px;
+}
+.lt-is-shorts #lt-overlay.lt-controls-hidden:not(.lt-custom-pos) {
+  bottom: 72px;
+}

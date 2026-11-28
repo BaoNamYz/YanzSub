@@ -1,0 +1,85 @@
+{
+  "manifest_version": 3,
+  "name": "DuazTube Pro — Smart Dual Subtitles & AI Translator",
+  "short_name": "DuazTube Pro",
+  "version": "3.0.0",
+  "description": "Smart geo-aware dual subtitles, 60+ language AI translation, persistent cache, and unobtrusive cinema overlay for YouTube, YouTube Music, Shorts, and Bilibili.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.bilibili.com/*",
+    "*://*.hdslb.com/*",
+    "https://get.geojs.io/*",
+    "https://api.country.is/*",
+    "https://ipwho.is/*",
+    "https://sponsor.ajay.app/*",
+    "https://lrclib.net/*",
+    "https://translate.googleapis.com/*",
+    "https://clients5.google.com/*",
+    "https://www.bing.com/*",
+    "https://api.mymemory.translated.net/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.groq.com/*",
+    "https://openrouter.ai/*",
+    "https://api.deepseek.com/*",
+    "https://api.openai.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://api-lyrics.simpmusic.org/*",
+    "https://lyricsplus.prjktla.workers.dev/*",
+    "https://lyricsplus.atomix.one/*",
+    "https://lyricsplus-seven.vercel.app/*",
+    "https://lyrics.kugou.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_popup": "popup.html",
+    "default_title": "DuazTube Pro"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.bilibili.com/*"
+      ],
+      "js": [
+        "injected.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.bilibili.com/*"
+      ],
+      "js": [
+        "lang-db.js",
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

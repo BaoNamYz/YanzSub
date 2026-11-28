@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>DuazTube Pro</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="lt-header">
+    <div class="lt-brand">
+      <span class="lt-crest">✦</span>
+      <span class="lt-title">DuazTube <span class="lt-pro-tag">PRO</span></span>
+    </div>
+    <div class="lt-controls">
+      <button id="btn-enable" class="lt-btn active">Bật</button>
+      <button id="btn-autopause" class="lt-btn" data-i18n="btn_autopause">Tự dừng</button>
+      <button id="btn-loop" class="lt-btn" data-i18n="btn_loop">Lặp câu</button>
+    </div>
+  </div>
+
+  <div id="geo-bar" class="lt-geo-bar">
+    <span id="geo-info">🌐 Đang nhận diện vị trí &amp; ngôn ngữ...</span>
+    <button id="btn-force-enable" class="lt-geo-action" style="display: none;">Bật cho video này</button>
+  </div>
+
+  <div id="video-controls" class="lt-nav-bar">
+    <button id="btn-prev" class="lt-nav-btn" data-i18n="btn_prev">⏮ Trước (A)</button>
+    <button id="btn-replay" class="lt-nav-btn" data-i18n="btn_replay">⏯ Phát/Lặp (S)</button>
+    <button id="btn-next" class="lt-nav-btn" data-i18n="btn_next">Sau (D) ⏭</button>
+  </div>
+
+  <div class="lt-select-bar">
+    <div class="lt-translator-row">
+      <select id="track-select" style="flex: 1;"></select>
+      <button id="btn-lyrics" class="lt-icon-btn" title="Đua tìm lời bài hát đa nguồn">🎵</button>
+      <button id="btn-ai-asr" class="lt-icon-btn" data-i18n="btn_ai_sub" title="AI Whisper">🎙 AI Sub</button>
+      <button id="btn-open-srt" class="lt-icon-btn" data-i18n-title="title_open_srt" title="Nạp file .SRT / .VTT">📂</button>
+    </div>
+    <div class="lt-translator-row">
+      <select id="translator-select">
+        <option value="google" data-i18n="tr_google">Dịch: Google (Miễn phí - Vô hạn)</option>
+        <option value="microsoft" data-i18n="tr_microsoft">Dịch: Bing / Microsoft (Miễn phí)</option>
+        <option value="mymemory" data-i18n="tr_mymemory">Dịch: MyMemory (Miễn phí - Không Key)</option>
+        <option value="gemini" data-i18n="tr_gemini">Dịch: AI Gemini (Ngữ cảnh chuẩn - Free Key)</option>
+        <option value="groq" data-i18n="tr_groq">Dịch: AI Groq Llama (Siêu nhanh - Free Key)</option>
+        <option value="ollama" data-i18n="tr_ollama">Dịch: AI Ollama (Local - Vô hạn)</option>
+        <option value="custom" data-i18n="tr_custom">Dịch: AI Custom (OpenAI / OpenRouter)</option>
+      </select>
+      <button id="btn-appearance" class="lt-icon-btn" data-i18n-title="title_appearance" title="Tùy chỉnh giao diện phụ đề">🎨</button>
+      <button id="btn-gear" class="lt-icon-btn" data-i18n-title="title_settings" title="Cài đặt">⚙️</button>
+      <button id="btn-download" class="lt-icon-btn" data-i18n-title="title_download" title="Download">⬇</button>
+      <button id="btn-retranslate" class="lt-icon-btn" data-i18n-title="title_retranslate" title="Dịch lại">🔄</button>
+    </div>
+  </div>
+
+  <div id="lyrics-panel" class="lt-panel" style="display: none;">
+    <div class="lt-panel-title">🎵 Lời bài hát đa nguồn (Parallel Race)</div>
+    <div class="lt-field">
+      <label>Tên bài hát / Ca sĩ:</label>
+      <div class="lt-translator-row" style="margin-top: 4px;">
+        <input type="text" id="lrc-query" placeholder="VD: Yoasobi - Idol" style="flex: 1;" />
+        <button id="btn-lrc-search" class="lt-icon-btn" title="Tìm và nạp lời bài hát">🔍 Tìm</button>
+      </div>
+    </div>
+    <div id="lrc-source-wrap" class="lt-field" style="display: none;">
+      <label>Đổi nguồn lời (nếu dính bản cover/live):</label>
+      <select id="lrc-candidate-select"></select>
+    </div>
+    <div class="lt-field" style="margin-top: 8px;">
+      <label>Chỉnh lệch giờ (phím [ / ]): <strong id="val-lrc-offset">0.0s</strong></label>
+      <div class="lt-nav-bar" style="margin-top: 4px; padding: 0; gap: 4px;">
+        <button id="btn-off-m1000" class="lt-nav-btn">-1s</button>
+        <button id="btn-off-m500" class="lt-nav-btn">-0.5s</button>
+        <button id="btn-off-reset" class="lt-nav-btn">0s</button>
+        <button id="btn-off-p500" class="lt-nav-btn">+0.5s</button>
+        <button id="btn-off-p1000" class="lt-nav-btn">+1s</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="appearance-panel" class="lt-panel" style="display: none;">
+    <div class="lt-panel-title" data-i18n="ap_panel_title">✦ Giao diện phụ đề thoáng mắt</div>
+
+    <div class="lt-range-row">
+      <div class="lt-field">
+        <label data-i18n="ap_style_label">Kiểu hiển thị:</label>
+        <select id="app-overlay-style">
+          <option value="cinema" data-i18n="ap_style_cinema">Cinema Siêu Thoáng</option>
+          <option value="outline" data-i18n="ap_style_outline">Chữ Viền 0% Nền</option>
+          <option value="below" data-i18n="ap_style_below">Dưới Khung Video (0% che)</option>
+          <option value="frosted" data-i18n="ap_style_frosted">Kính Mờ Nhẹ</option>
+          <option value="classic" data-i18n="ap_style_classic">Starlight Cổ Điển</option>
+        </select>
+      </div>
+      <div class="lt-field">
+        <label data-i18n="ap_sub_order">Thứ tự dòng:</label>
+        <select id="app-sub-order">
+          <option value="orig-first" data-i18n="ap_order_orig">Gốc trên • Dịch dưới</option>
+          <option value="trans-first" data-i18n="ap_order_trans">Dịch trên • Gốc dưới</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="lt-field">
+      <label data-i18n="ap_display_mode">Chế độ hiển thị:</label>
+      <select id="app-display-mode">
+        <option value="both" data-i18n="ap_mode_both">Song ngữ (Gốc + Bản dịch)</option>
+        <option value="orig" data-i18n="ap_mode_orig">Chỉ hiển thị ngoại ngữ</option>
+        <option value="trans" data-i18n="ap_mode_trans">Chỉ hiển thị bản dịch</option>
+      </select>
+    </div>
+
+    <div class="lt-range-row">
+      <div class="lt-field">
+        <label><span data-i18n="ap_orig_size">Cỡ chữ gốc:</span> <span id="val-orig-size">20px</span></label>
+        <input type="range" id="app-orig-size" min="13" max="34" step="1" value="20" />
+      </div>
+      <div class="lt-field">
+        <label><span data-i18n="ap_trans_size">Cỡ chữ dịch:</span> <span id="val-trans-size">16px</span></label>
+        <input type="range" id="app-trans-size" min="12" max="28" step="1" value="16" />
+      </div>
+    </div>
+
+    <div class="lt-color-row">
+      <div class="lt-field lt-color-field">
+        <label data-i18n="ap_orig_color">Màu chữ gốc:</label>
+        <input type="color" id="app-orig-color" value="#f4f7fc" />
+      </div>
+      <div class="lt-field lt-color-field">
+        <label data-i18n="ap_trans_color">Màu chữ dịch:</label>
+        <input type="color" id="app-trans-color" value="#fde68a" />
+      </div>
+    </div>
+
+    <div class="lt-range-row">
+      <div class="lt-field">
+        <label><span data-i18n="ap_bg_opacity">Độ mờ nền:</span> <span id="val-bg-opacity">36%</span></label>
+        <input type="range" id="app-bg-opacity" min="0" max="90" step="2" value="36" />
+      </div>
+      <div class="lt-field">
+        <label><span data-i18n="ap_bottom">Vị trí từ đáy:</span> <span id="val-bottom">56px</span></label>
+        <input type="range" id="app-bottom" min="10" max="200" step="4" value="56" />
+      </div>
+    </div>
+
+    <div class="lt-range-row">
+      <div class="lt-field">
+        <label><span data-i18n="ap_max_width">Độ rộng tối đa:</span> <span id="val-max-width">82%</span></label>
+        <input type="range" id="app-max-width" min="40" max="98" step="2" value="82" />
+      </div>
+      <div class="lt-field">
+        <label><span data-i18n="ap_glow_speed">Tốc độ sáng:</span> <span id="val-glow-speed">1.0x</span></label>
+        <input type="range" id="app-glow-speed" min="0.5" max="3.0" step="0.1" value="1.0" />
+      </div>
+    </div>
+
+    <div class="lt-color-row">
+      <div class="lt-field" style="flex: 1.3;">
+        <label data-i18n="ap_glow">Lyric Glow:</label>
+        <select id="app-glow-mode">
+          <option value="none" data-i18n="ap_glow_none" selected>Tắt</option>
+          <option value="lyric" data-i18n="ap_glow_spotify">Lyric Glow</option>
+          <option value="wave" data-i18n="ap_glow_wave">Lyric Glow + Wave</option>
+        </select>
+      </div>
+      <div class="lt-field lt-color-field" style="flex: 0.9; align-self: flex-end; height: 30px;">
+        <label data-i18n="ap_glow_color">Màu Glow:</label>
+        <input type="color" id="app-glow-color" value="#7ef7d6" />
+      </div>
+    </div>
+
+    <button id="btn-reset-appearance" class="lt-secondary-btn" data-i18n="ap_reset">Khôi phục mặc định</button>
+  </div>
+
+  <div id="download-panel" class="lt-panel" style="display: none;">
+    <div class="lt-panel-title" data-i18n="dl_panel_title">⬇ Tải phụ đề xuống máy</div>
+    <div class="lt-field">
+      <label data-i18n="dl_format_label">Chọn định dạng file:</label>
+      <select id="dl-format">
+        <option value="srt_dual" data-i18n="dl_fmt_srt_dual">.SRT Song ngữ (Gốc + Dịch)</option>
+        <option value="srt_orig" data-i18n="dl_fmt_srt_orig">.SRT Chỉ ngoại ngữ</option>
+        <option value="srt_trans" data-i18n="dl_fmt_srt_trans">.SRT Chỉ bản dịch</option>
+        <option value="vtt_dual" data-i18n="dl_fmt_vtt_dual">.VTT Song ngữ (Web)</option>
+        <option value="txt_dual" data-i18n="dl_fmt_txt_dual">.TXT Văn bản (Không mốc giờ)</option>
+      </select>
+    </div>
+    <button id="btn-do-download" class="lt-save-btn" data-i18n="dl_btn">⬇ Tải xuống ngay</button>
+  </div>
+
+  <div id="status-banner" style="display: none;"></div>
+  <div id="sub-list"><div class="lt-empty" data-i18n="msg_connecting">Đang kết nối với tab video...</div></div>
+
+  <script src="lang-db.js"></script>
+  <script src="i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
