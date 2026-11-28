@@ -119,11 +119,45 @@ test("offline heuristic detector catches Vietnamese, CJK, Hangul, Thai, Cyrillic
   assert.equal(DTLang.detectLanguageHeuristic("مرحبا كيف حالك اليوم").lang, "ar");
 });
 
-test("Chromium and Firefox manifests are valid MV3 and all assets exist", () => {
+test("cleanSubtitleText strips >>>>, ///, HTML entities, sound tags, and spacing errors", () => {
+  assert.equal(DTLang.cleanSubtitleText(">>>> Xin chào các bạn /// hôm nay nhé"), "Xin chào các bạn hôm nay nhé");
+  assert.equal(DTLang.cleanSubtitleText("&gt;&gt; I don &#39;t know [Music] /// really !!"), "I don't know really!");
+  assert.equal(DTLang.cleanSubtitleText("[[1]] [âm nhạc] >> chào anh , em đi đây ."), "chào anh, em đi đây.");
+  assert.equal(DTLang.cleanSubtitleText("|||   ///  >>>>  "), "");
+});
+
+test("isSameText detects identical/punctuation-variant duplicate translations", () => {
+  assert.equal(DTLang.isSameText("Xin chào các bạn!", "xin chào các bạn"), true);
+  assert.equal(DTLang.isSameText(">>> Hôm nay trời đẹp", "Hôm nay trời đẹp."), true);
+  assert.equal(DTLang.isSameText("Hello world", "Xin chào thế giới"), false);
+});
+
+test("Vietnamese video with English intro cues still auto-skips when track/audio is vi", () => {
+  const loc = DTLang.resolveUserLocale({ countryCode: "VN" }, "en-US", "auto");
+  const dec = DTLang.evaluateAutoSkip({
+    userLocale: loc,
+    autoSkipNativeLang: true,
+    detectedSubLang: "en",
+    detectedSubConfidence: 0.78,
+    trackLang: "vi",
+    audioLang: "vi"
+  });
+  assert.equal(dec.shouldSkip, true);
+
+  const spread = DTLang.sampleSubtitlesEvenly([
+    { text: "Hello guys" },
+    { text: "Hôm nay mình sẽ hướng dẫn" },
+    { text: "Cách làm món này rất đơn giản" },
+    { text: "Cảm ơn các bạn đã xem" }
+  ], 4);
+  assert.equal(DTLang.detectLanguageHeuristic(spread).lang, "vi");
+});
+
+test("Chromium and Firefox manifests are valid MV3 v3.1.0 and all assets exist", () => {
   for (const name of ["manifest.json", "manifest.firefox.json"]) {
     const m = JSON.parse(fs.readFileSync(path.join(extDir, name), "utf8"));
     assert.equal(m.manifest_version, 3);
-    assert.equal(m.version, "3.0.0");
+    assert.equal(m.version, "3.1.0");
     for (const cs of m.content_scripts) {
       for (const f of [...(cs.js || []), ...(cs.css || [])]) {
         assert.ok(fs.existsSync(path.join(extDir, f)), `${name} missing ${f}`);

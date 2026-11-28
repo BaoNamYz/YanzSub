@@ -17,19 +17,20 @@
     overlayStyle: "cinema",
     subOrder: "orig-first",
     displayMode: "both",
-    origSize: 20,
-    transSize: 16,
+    origSize: 15,
+    transSize: 14,
     origColor: "#f4f7fc",
     transColor: "#fde68a",
-    bgOpacity: 36,
-    bottomOffset: 56,
-    maxWidth: 82,
+    bgOpacity: 32,
+    bottomOffset: 48,
+    maxWidth: 70,
     autoControlDodge: true,
     glowMode: "none",
     glowSpeed: 1.0,
     glowColor: "#7ef7d6",
     customPos: null,
-    v3Migrated: true
+    v3Migrated: true,
+    v31Migrated: true
   };
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -210,22 +211,22 @@
     if (appOverlayStyle) appOverlayStyle.value = appearance.overlayStyle || "cinema";
     if (appSubOrder) appSubOrder.value = appearance.subOrder || "orig-first";
     appDisplayMode.value = appearance.displayMode || "both";
-    appOrigSize.value = appearance.origSize || 20;
-    appTransSize.value = appearance.transSize || 16;
+    appOrigSize.value = appearance.origSize || 15;
+    appTransSize.value = appearance.transSize || 14;
     appOrigColor.value = appearance.origColor || "#f4f7fc";
     appTransColor.value = appearance.transColor || "#fde68a";
-    appBgOpacity.value = appearance.bgOpacity ?? 36;
-    appBottom.value = appearance.bottomOffset ?? 56;
-    appMaxWidth.value = appearance.maxWidth || 82;
+    appBgOpacity.value = appearance.bgOpacity ?? 32;
+    appBottom.value = appearance.bottomOffset ?? 48;
+    appMaxWidth.value = appearance.maxWidth || 70;
     appGlowMode.value = appearance.glowMode === "spotify" ? "lyric" : (appearance.glowMode || "none");
     appGlowSpeed.value = appearance.glowSpeed || 1.0;
     if (appGlowColor) appGlowColor.value = appearance.glowColor || "#7ef7d6";
 
-    valOrigSize.textContent = appearance.origSize + "px";
-    valTransSize.textContent = appearance.transSize + "px";
-    valBgOpacity.textContent = (appearance.bgOpacity ?? 36) + "%";
-    valBottom.textContent = (appearance.bottomOffset ?? 56) + "px";
-    valMaxWidth.textContent = (appearance.maxWidth || 82) + "%";
+    valOrigSize.textContent = (appearance.origSize || 15) + "px";
+    valTransSize.textContent = (appearance.transSize || 14) + "px";
+    valBgOpacity.textContent = (appearance.bgOpacity ?? 32) + "%";
+    valBottom.textContent = (appearance.bottomOffset ?? 48) + "px";
+    valMaxWidth.textContent = (appearance.maxWidth || 70) + "%";
     valGlowSpeed.textContent = Number(appearance.glowSpeed || 1.0).toFixed(1) + "x";
   }
 
@@ -245,7 +246,8 @@
       glowMode: appGlowMode.value,
       glowSpeed: parseFloat(appGlowSpeed.value),
       glowColor: appGlowColor ? appGlowColor.value : "#7ef7d6",
-      v3Migrated: true
+      v3Migrated: true,
+      v31Migrated: true
     };
     valOrigSize.textContent = appearance.origSize + "px";
     valTransSize.textContent = appearance.transSize + "px";
@@ -594,7 +596,18 @@
   (async function init() {
     const stored = await api.storage.local.get(["ltSettings", "ltAppearance"]);
     if (stored?.ltSettings) settings = { ...DEFAULT_SETTINGS, ...stored.ltSettings };
-    if (stored?.ltAppearance) appearance = { ...DEFAULT_APPEARANCE, ...stored.ltAppearance };
+    if (stored?.ltAppearance) {
+      appearance = { ...DEFAULT_APPEARANCE, ...stored.ltAppearance };
+      if (!stored.ltAppearance.v31Migrated) {
+        if (appearance.origSize >= 19) appearance.origSize = 15;
+        if (appearance.transSize >= 15) appearance.transSize = 14;
+        if (appearance.maxWidth >= 80) appearance.maxWidth = 70;
+        if (appearance.bottomOffset === 56 || appearance.bottomOffset === 58) appearance.bottomOffset = 48;
+        if (appearance.bgOpacity === 36) appearance.bgOpacity = 32;
+        appearance.v31Migrated = true;
+        api.storage.local.set({ ltAppearance: appearance });
+      }
+    }
 
     window.applyDtI18n(settings.uiLang || "vi");
     translatorSelect.value = settings.provider;

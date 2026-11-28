@@ -618,7 +618,7 @@ function buildBatchPrompt(texts, sourceLangCode = "auto", targetLangCode = "vi",
 
   const instruction = customPrompt?.trim()
     ? customPrompt.replace(/\{\{targetLang\}\}/gi, targetLangName)
-    : `You are an expert subtitle and lyrics translator. ${sourceHint}${titleHint}Translate every line in the input array into natural, idiomatic ${targetLangName}. Keep translations concise and easy to read as subtitles. Fix obvious ASR homophone mistakes using surrounding context, preserve tone, slang, and pronouns smoothly across consecutive lines.`;
+    : `You are an expert subtitle and lyrics translator. ${sourceHint}${titleHint}Translate every line in the input array into natural, idiomatic, accurately spelled ${targetLangName}. Keep translations concise and easy to read. Fix obvious ASR spelling/homophone errors from context, remove any stray symbols like ">>" or "///", and if a line is ALREADY written in ${targetLangName}, return an empty string "" for that line instead of repeating or re-translating it.`;
 
   return `${instruction}${contextBlock}
 STRICT OUTPUT FORMAT: Return ONLY a valid JSON array of EXACTLY ${texts.length} translated strings matching the input order 1-to-1. No markdown fences, no commentary, no extra items.
@@ -760,24 +760,49 @@ async function runBatchTranslate(texts, sl, tl, settings, { contextPrev = [], vi
   const normSl = DTLang.normalizeLangCode(sl) || "auto";
   const normTl = DTLang.normalizeLangCode(tl) || "vi";
 
-  const results = new Array(texts.length);
+  // Hard guard: never translate when source language already equals target language (e.g. vi -> vi)
+  if (normSl !== "auto" && DTLang.languagesMatch(normSl, normTl, { strictChinese: true })) {
+    return { translations: new Array(texts.length).fill(""), fallbackUsed: "" };
+  }
+
+  const cleanedInputs = texts.map((t) => DTLang.cleanSubtitleText(t));
+  const results = new Array(texts.length).fill("");
   const missingTexts = [];
   const missingIndices = [];
 
-  const cacheKeys = texts.map((t) => `${provider}|${normSl}|${normTl}|${t}`);
+  const cacheKeys = cleanedInputs.map((t) => `${provider}|${normSl}|${normTl}|${t}`);
   const cachedMap = await cacheGetMany(cacheKeys);
 
-  texts.forEach((t, idx) => {
+  for (let idx = 0; idx < cleanedInputs.length; idx++) {
+    const cleanText = cleanedInputs[idx];
+    if (!cleanText) {
+      results[idx] = "";
+      continue;
+    }
+
+    // Per-line same-language guard: skip lines already written in targetLang (e.g. Vietnamese line when tl=vi)
+    const heur = DTLang.detectLanguageHeuristic(cleanText);
+    if (heur.lang && heur.confidence >= 0.78 && DTLang.languagesMatch(heur.lang, normTl, { strictChinese: true })) {
+      results[idx] = "";
+      continue;
+    }
+    if (normSl === "auto" && cleanText.length >= 20 && !heur.lang) {
+      const det = await detectTextLanguage(cleanText);
+      if (det.lang && det.confidence >= 0.85 && DTLang.languagesMatch(det.lang, normTl, { strictChinese: true })) {
+        results[idx] = "";
+        continue;
+      }
+    }
+
     const k = cacheKeys[idx];
     if (cachedMap.has(k)) {
-      results[idx] = cachedMap.get(k);
-    } else if (!t || !t.trim()) {
-      results[idx] = "";
+      const cachedVal = DTLang.cleanSubtitleText(cachedMap.get(k));
+      results[idx] = DTLang.isSameText(cleanText, cachedVal) ? "" : cachedVal;
     } else {
-      missingTexts.push(t);
+      missingTexts.push(cleanText);
       missingIndices.push(idx);
     }
-  });
+  }
 
   if (missingTexts.length === 0) return { translations: results, fallbackUsed: "" };
 
@@ -816,10 +841,12 @@ async function runBatchTranslate(texts, sl, tl, settings, { contextPrev = [], vi
   const toStore = [];
   const cacheProvider = fallbackUsed ? fallbackUsed.toLowerCase() : provider;
   missingIndices.forEach((origIdx, k) => {
-    const tr = (translated[k] || "").trim();
-    results[origIdx] = tr;
-    if (tr) {
-      toStore.push([`${cacheProvider}|${normSl}|${normTl}|${texts[origIdx]}`, tr]);
+    const cleanedOut = DTLang.cleanSubtitleText(translated[k] || "");
+    const origClean = cleanedInputs[origIdx];
+    const finalTr = (!cleanedOut || DTLang.isSameText(origClean, cleanedOut)) ? "" : cleanedOut;
+    results[origIdx] = finalTr;
+    if (finalTr) {
+      toStore.push([`${cacheProvider}|${normSl}|${normTl}|${origClean}`, finalTr]);
     }
   });
 

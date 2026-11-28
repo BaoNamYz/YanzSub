@@ -34,7 +34,7 @@
     { code: "ro", name: "Romanian", nativeName: "Română", bing: "ro" },
     { code: "hu", name: "Hungarian", nativeName: "Magyar", bing: "hu" },
     { code: "bg", name: "Bulgarian", nativeName: "Български", bing: "bg" },
-    { code: "sk", name: "Slovak", nativeName: "Slovenčina", bing: "sk" },
+    { code: "sk", name: "Slovenian", nativeName: "Slovenčina", bing: "sk" },
     { code: "hr", name: "Croatian", nativeName: "Hrvatski", bing: "hr" },
     { code: "sr", name: "Serbian", nativeName: "Српски", bing: "sr-Cyrl" },
     { code: "sl", name: "Slovenian", nativeName: "Slovenščina", bing: "sl" },
@@ -66,10 +66,13 @@
     { code: "si", name: "Sinhala", nativeName: "සිංහල", bing: "si" }
   ];
 
+  // Fix Slovak name cleanly
+  const skEntry = LANGUAGES.find((l) => l.code === "sk");
+  if (skEntry) skEntry.name = "Slovak";
+
   const LANG_BY_CODE = Object.create(null);
   LANGUAGES.forEach((l) => { LANG_BY_CODE[l.code.toLowerCase()] = l; });
 
-  // Global ISO 3166-1 alpha-2 country -> primary language(s)
   const COUNTRY_LANG_MAP = {
     VN: ["vi"],
     JP: ["ja"],
@@ -120,48 +123,21 @@
     const lower = s.toLowerCase();
     if (lower === "auto" || lower === "und" || lower === "unknown") return "auto";
 
-    // Chinese variants
     if (/^(zh|cmn)(-|$)/.test(lower)) {
       if (/(hant|tw|hk|mo)/.test(lower)) return "zh-TW";
       return "zh-CN";
     }
     if (lower === "yue" || lower.startsWith("yue-")) return "zh-TW";
 
-    // Common aliases
     const base = lower.split("-")[0];
     const ALIAS = {
-      fil: "tl",
-      iw: "he",
-      in: "id",
-      nb: "no",
-      nn: "no",
-      jp: "ja",
-      kr: "ko",
-      vn: "vi",
-      cn: "zh-CN",
-      tw: "zh-TW",
-      zsm: "ms",
-      msa: "ms",
-      por: "pt",
-      eng: "en",
-      vie: "vi",
-      jpn: "ja",
-      kor: "ko",
-      fra: "fr",
-      fre: "fr",
-      deu: "de",
-      ger: "de",
-      spa: "es",
-      rus: "ru",
-      tha: "th",
-      ind: "id",
-      ara: "ar",
-      hin: "hi",
-      tur: "tr",
-      pol: "pl",
-      nld: "nl",
-      ita: "it",
-      ukr: "uk"
+      fil: "tl", iw: "he", in: "id", nb: "no", nn: "no",
+      jp: "ja", kr: "ko", vn: "vi", cn: "zh-CN", tw: "zh-TW",
+      zsm: "ms", msa: "ms", por: "pt", eng: "en", vie: "vi",
+      jpn: "ja", kor: "ko", fra: "fr", fre: "fr", deu: "de",
+      ger: "de", spa: "es", rus: "ru", tha: "th", ind: "id",
+      ara: "ar", hin: "hi", tur: "tr", pol: "pl", nld: "nl",
+      ita: "it", ukr: "uk"
     };
     const mapped = ALIAS[base] || base;
     if (LANG_BY_CODE[mapped.toLowerCase()]) return LANG_BY_CODE[mapped.toLowerCase()].code;
@@ -195,16 +171,111 @@
     return false;
   }
 
-  // Fast offline script + diacritic language detector (complements chrome.i18n.detectLanguage)
+  // ============================================================
+  // SUBTITLE & TRANSLATION CLEANER (STRIPS >>>>, ///, ENTITIES, NOISE)
+  // ============================================================
+  function decodeHtmlEntities(str) {
+    return String(str || "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&#(\d+);/g, (_, n) => {
+        const code = parseInt(n, 10);
+        return code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+      })
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+        const code = parseInt(hex, 16);
+        return code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+      });
+  }
+
+  const SOUND_TAG_RE = /[\[\(（【]\s*(?:music|âm nhạc|nhạc|nhạc nền|vỗ tay|tiếng vỗ tay|cười|tiếng cười|applause|laughter|laughing|cheering|singing|instrumental|sighs?|groans?|inaudible|foreign|noise|sound|chuckles?|giggles?|gasp|screaming|音乐|掌声|笑声|拍手|笑い|音楽|박수|웃음|음악)\s*[\]\)）】]/gi;
+
+  function cleanSubtitleText(raw) {
+    if (!raw) return "";
+    let s = decodeHtmlEntities(raw);
+    // Strip zero-width & control chars
+    s = s.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "");
+    // Strip HTML tags like <i>, <b>, <font>, <c.color...>
+    s = s.replace(/<\/?[a-z][^>]*>/gi, " ");
+    // Strip leftover batch index markers [[1]]
+    s = s.replace(/\[\[\s*\d+\s*\]\]/g, " ");
+    // Strip sound effect tags [Music], [âm nhạc], (vỗ tay)...
+    s = s.replace(SOUND_TAG_RE, " ");
+    // Strip YouTube speaker chevrons (>>, >>>, >>>>), slash runs (//, ///, ////), pipe runs (||, ///), backslashes, tilde/underscore/star runs
+    s = s.replace(/[>»]{2,}/g, " ");
+    s = s.replace(/[<«]{2,}/g, " ");
+    s = s.replace(/\/{2,}/g, " ");
+    s = s.replace(/\\+/g, " ");
+    s = s.replace(/\|{2,}/g, " ");
+    s = s.replace(/_{2,}|\*{2,}|~{2,}|={2,}|#{2,}/g, " ");
+    // Strip music note symbols
+    s = s.replace(/[♪♫♬♩]+/g, " ");
+    // Strip stray leading/trailing speaker dashes/arrows/slashes/pipes
+    s = s.replace(/^\s*[-–—>»/\\|•·:]+(?=\s|$)/g, "");
+    s = s.replace(/(?:^|\s)[>»/\\|]+(?=\s|$)/g, " ");
+    // Fix split English contractions from ASR ("don 't" -> "don't", "I 'm" -> "I'm")
+    s = s.replace(/\b([A-Za-z]+)\s+['’](s|t|d|m|re|ve|ll)\b/gi, "$1'$2");
+    // Normalize spaces and punctuation
+    s = s.replace(/\s+/g, " ").trim();
+    s = s.replace(/\s+([,.;:!?])/g, "$1");
+    s = s.replace(/([(\[“‘])\s+/g, "$1");
+    s = s.replace(/\s+([)\]”’])/g, "$1");
+    s = s.replace(/!{2,}/g, "!");
+    s = s.replace(/\?{2,}/g, "?");
+    s = s.replace(/\.{4,}/g, "...");
+    // Strip trailing orphan symbols
+    s = s.replace(/[\s/\\|>»]+$/g, "").trim();
+    return s;
+  }
+
+  function normCompareText(str) {
+    return cleanSubtitleText(str)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "")
+      .trim();
+  }
+
+  function isSameText(a, b) {
+    const na = normCompareText(a);
+    const nb = normCompareText(b);
+    if (!na || !nb) return false;
+    return na === nb;
+  }
+
+  // Spread sample across entire subtitle track (avoids English/music intro skewing whole-video detection)
+  function sampleSubtitlesEvenly(subtitles, maxSamples = 24) {
+    if (!Array.isArray(subtitles) || subtitles.length === 0) return "";
+    const nonEmpty = subtitles.filter((s) => s && typeof s.text === "string" && s.text.trim().length >= 3);
+    if (nonEmpty.length === 0) return "";
+    if (nonEmpty.length <= maxSamples) return nonEmpty.map((s) => s.text).join(" ");
+
+    const picked = [];
+    const step = (nonEmpty.length - 1) / (maxSamples - 1);
+    for (let i = 0; i < maxSamples; i++) {
+      picked.push(nonEmpty[Math.round(i * step)].text);
+    }
+    return picked.join(" ");
+  }
+
+  // ============================================================
+  // OFFLINE SCRIPT & DIACRITIC LANGUAGE DETECTOR
+  // ============================================================
   const VI_UNIQUE_RE = /[ăâđêôơưĂÂĐÊÔƠƯằắẳẵặẰẮẲẴẶầấẩẫậẦẤẨẪẬềếểễệỀẾỂỄỆồốổỗộỒỐỔỖỘờớởỡợỜỚỞỠỢừứửữựỪỨỬỮỰảãạẢÃẠẻẽẹẺẼẸỉĩịỈĨỊỏõọỎÕỌủũụỦŨỤỷỹỵỶỸỴ]/g;
-  const VI_WORDS_RE = /\b(không|của|những|người|được|trong|này|với|nhưng|cũng|mình|bạn|các|cho|một|rất|khi|nếu|thì|vì|đã|đang|sẽ|nhiều|hơn|từ|làm|đi|về|nói|biết|thấy|xem|giờ|quá|nhé|nha|luôn|vậy|thế)\b/gi;
+  const VI_WORDS_RE = /\b(không|của|những|người|được|trong|này|với|nhưng|cũng|mình|bạn|các|cho|một|rất|khi|nếu|thì|vì|đã|đang|sẽ|nhiều|hơn|từ|làm|đi|về|nói|biết|thấy|xem|giờ|quá|nhé|nha|luôn|vậy|thế|chúng|tôi|anh|em|chị|ông|bà|phải|muốn|cần|thể|hết|chỉ|đều|đến|ra|vào|lên|xuống|lại|chưa|rồi|đây|đó|kia|nào|sao|gì|ai|đâu|như|mà|hay|hoặc|tại|theo|sau|trước|giữa|trên|dưới|còn|nữa|quá|lắm|thật|cực|kiểu|thứ|cái|con|chiếc|bài|câu|chữ)\b/gi;
   const TRAD_HAN_RE = /[這們國為發經動對麼體臺與會說學時還點開關無問過進後從樣愛夢聽讀寫]/g;
   const SIMP_HAN_RE = /[这们国为发经动对么体台与会说学时还点开关无问过进后从样爱梦听读写]/g;
   const UKR_UNIQUE_RE = /[іїєґІЇЄҐ]/g;
 
   function detectLanguageHeuristic(text) {
-    const sample = String(text || "").replace(/https?:\/\/\S+/g, " ").replace(/[\[\]()0-9♪♫.,!?;:'"<>/@#$%^&*_+=~`|-]+/g, " ").trim();
-    if (sample.length < 3) return { lang: "", confidence: 0 };
+    const sample = cleanSubtitleText(text)
+      .replace(/https?:\/\/\S+/g, " ")
+      .replace(/[\[\]()0-9.,!?;:'"<>/@#$%^&*_+=~`|-]+/g, " ")
+      .trim();
+    if (sample.length < 2) return { lang: "", confidence: 0 };
 
     const letters = sample.replace(/\s+/g, "");
     const total = letters.length;
@@ -226,35 +297,38 @@
     const myan = count(/[\u1000-\u109f]/g);
     const greek = count(/[\u0370-\u03ff]/g);
 
-    if (kana >= 2 && (kana + han) / total >= 0.3) return { lang: "ja", confidence: 0.96 };
-    if (hangul >= 2 && hangul / total >= 0.3) return { lang: "ko", confidence: 0.96 };
-    if (han >= 2 && han / total >= 0.35 && kana === 0 && hangul === 0) {
+    if (kana >= 2 && (kana + han) / total >= 0.25) return { lang: "ja", confidence: 0.96 };
+    if (hangul >= 2 && hangul / total >= 0.25) return { lang: "ko", confidence: 0.96 };
+    if (han >= 2 && han / total >= 0.3 && kana === 0 && hangul === 0) {
       const trad = count(TRAD_HAN_RE);
       const simp = count(SIMP_HAN_RE);
       return { lang: trad > simp ? "zh-TW" : "zh-CN", confidence: 0.93 };
     }
-    if (thai / total >= 0.4) return { lang: "th", confidence: 0.96 };
-    if (arab / total >= 0.4) return { lang: "ar", confidence: 0.9 };
-    if (heb / total >= 0.4) return { lang: "he", confidence: 0.95 };
-    if (deva / total >= 0.4) return { lang: "hi", confidence: 0.9 };
-    if (beng / total >= 0.4) return { lang: "bn", confidence: 0.95 };
-    if (khmer / total >= 0.4) return { lang: "km", confidence: 0.96 };
-    if (lao / total >= 0.4) return { lang: "lo", confidence: 0.96 };
-    if (myan / total >= 0.4) return { lang: "my", confidence: 0.96 };
-    if (greek / total >= 0.4) return { lang: "el", confidence: 0.95 };
-    if (cyr / total >= 0.4) {
+    if (thai / total >= 0.35) return { lang: "th", confidence: 0.96 };
+    if (arab / total >= 0.35) return { lang: "ar", confidence: 0.9 };
+    if (heb / total >= 0.35) return { lang: "he", confidence: 0.95 };
+    if (deva / total >= 0.35) return { lang: "hi", confidence: 0.9 };
+    if (beng / total >= 0.35) return { lang: "bn", confidence: 0.95 };
+    if (khmer / total >= 0.35) return { lang: "km", confidence: 0.96 };
+    if (lao / total >= 0.35) return { lang: "lo", confidence: 0.96 };
+    if (myan / total >= 0.35) return { lang: "my", confidence: 0.96 };
+    if (greek / total >= 0.35) return { lang: "el", confidence: 0.95 };
+    if (cyr / total >= 0.35) {
       const ukr = count(UKR_UNIQUE_RE);
       return { lang: ukr >= 2 ? "uk" : "ru", confidence: 0.88 };
     }
 
-    // Vietnamese diacritics + words (extremely distinctive among Latin scripts)
+    // Vietnamese diacritics + common words (catches even short 2-3 word Vietnamese cues!)
     const viChars = count(VI_UNIQUE_RE);
     const viWords = count(VI_WORDS_RE);
-    if (viChars >= 2 || (viChars >= 1 && viWords >= 1) || viWords >= 2) {
+    if (viChars >= 1 && (viChars >= 2 || viWords >= 1 || total <= 14)) {
       const ratio = viChars / total;
-      if (ratio >= 0.04 || viWords >= 2) {
-        return { lang: "vi", confidence: Math.min(0.98, 0.78 + ratio * 2 + viWords * 0.04) };
+      if (ratio >= 0.03 || viWords >= 1) {
+        return { lang: "vi", confidence: Math.min(0.98, 0.8 + ratio * 2.2 + viWords * 0.04) };
       }
+    }
+    if (viWords >= 2) {
+      return { lang: "vi", confidence: Math.min(0.95, 0.78 + viWords * 0.05) };
     }
 
     return { lang: "", confidence: 0 };
@@ -265,7 +339,6 @@
     const countryLangs = getCountryLangs(cc);
     const browserNorm = normalizeLangCode(browserLang || "");
 
-    // Primary language of the user's detected Geo-IP country
     let countryPrimary = countryLangs[0] || "";
     if (countryLangs.length > 1 && browserNorm && countryLangs.some((l) => languagesMatch(l, browserNorm, { strictChinese: true }))) {
       countryPrimary = countryLangs.find((l) => languagesMatch(l, browserNorm, { strictChinese: true })) || countryPrimary;
@@ -279,7 +352,6 @@
     if (effectiveTargetLang && effectiveTargetLang !== "auto") {
       nativeSkipLangs.add(effectiveTargetLang);
     }
-    // When targetLang is auto, also include country primary lang (and matching browser lang)
     if (!configured || configured === "auto") {
       if (countryPrimary) nativeSkipLangs.add(countryPrimary);
       if (browserNorm && (!cc || countryLangs.includes(browserNorm))) {
@@ -311,20 +383,28 @@
     const targetLang = userLocale?.effectiveTargetLang || "en";
     const skipList = userLocale?.nativeSkipLangs || [targetLang];
 
-    // Pick strongest video language signal:
-    // 1. Subtitle text detection (high confidence >= 0.7)
-    // 2. Active track languageCode
-    // 3. Default audio track language
-    // 4. Video title language (high confidence >= 0.8)
-    let videoLang = "";
-    let signal = "";
+    const isNative = (code) => Boolean(code && code !== "auto" && skipList.some((nl) => languagesMatch(code, nl, { strictChinese: true })));
 
     const normSub = normalizeLangCode(detectedSubLang);
     const normTrack = normalizeLangCode(trackLang);
     const normAudio = normalizeLangCode(audioLang);
     const normTitle = normalizeLangCode(titleLang);
 
-    if (normSub && normSub !== "auto" && detectedSubConfidence >= 0.7) {
+    let videoLang = "";
+    let signal = "";
+
+    // If track metadata or audio track ALREADY declares user's native language,
+    // keep it as native unless subtitle text overwhelmingly proves it's a different language (>= 0.92).
+    if (isNative(normSub) && detectedSubConfidence >= 0.65) {
+      videoLang = normSub;
+      signal = "subtitle_text";
+    } else if (isNative(normTrack) && !(normSub && normSub !== "auto" && !isNative(normSub) && detectedSubConfidence >= 0.92)) {
+      videoLang = normTrack;
+      signal = "track_meta";
+    } else if (isNative(normAudio) && !(normSub && normSub !== "auto" && !isNative(normSub) && detectedSubConfidence >= 0.92)) {
+      videoLang = normAudio;
+      signal = "audio_meta";
+    } else if (normSub && normSub !== "auto" && detectedSubConfidence >= 0.65) {
       videoLang = normSub;
       signal = "subtitle_text";
     } else if (normTrack && normTrack !== "auto") {
@@ -333,18 +413,12 @@
     } else if (normAudio && normAudio !== "auto") {
       videoLang = normAudio;
       signal = "audio_meta";
-    } else if (normSub && normSub !== "auto") {
-      videoLang = normSub;
-      signal = "subtitle_text_low";
-    } else if (normTitle && normTitle !== "auto" && titleConfidence >= 0.8) {
+    } else if (normTitle && normTitle !== "auto" && titleConfidence >= 0.78) {
       videoLang = normTitle;
       signal = "title_text";
     }
 
-    const matchesNative = Boolean(
-      videoLang && skipList.some((nl) => languagesMatch(videoLang, nl, { strictChinese: true }))
-    );
-
+    const matchesNative = isNative(videoLang);
     const shouldSkip = Boolean(autoSkipNativeLang && matchesNative);
     return {
       shouldSkip,
@@ -363,6 +437,11 @@
     getBingLangCode,
     getCountryLangs,
     languagesMatch,
+    decodeHtmlEntities,
+    cleanSubtitleText,
+    normCompareText,
+    isSameText,
+    sampleSubtitlesEvenly,
     detectLanguageHeuristic,
     resolveUserLocale,
     evaluateAutoSkip

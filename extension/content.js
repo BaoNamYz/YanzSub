@@ -52,19 +52,20 @@
     overlayStyle: "cinema",       // "cinema" | "outline" | "frosted" | "classic" | "below"
     subOrder: "orig-first",       // "orig-first" | "trans-first"
     displayMode: "both",          // "both" | "orig" | "trans"
-    origSize: 20,
-    transSize: 16,
+    origSize: 15,
+    transSize: 14,
     origColor: "#f4f7fc",
     transColor: "#fde68a",
-    bgOpacity: 36,                // Unobtrusive subtle cinema tint
-    bottomOffset: 56,
-    maxWidth: 82,
+    bgOpacity: 32,                // Light unobtrusive cinema tint
+    bottomOffset: 48,
+    maxWidth: 70,
     autoControlDodge: true,       // Drop cleanly to bottom edge when controls hide
     glowMode: "none",
     glowSpeed: 1.0,
     glowColor: "#7ef7d6",
     customPos: null,              // { xPct, yPct } when dragged by user
-    v3Migrated: true
+    v3Migrated: true,
+    v31Migrated: true
   };
 
   const state = {
@@ -169,12 +170,23 @@
       }
       if (res?.ltAppearance) {
         const app = { ...DEFAULT_APPEARANCE, ...res.ltAppearance };
+        let dirty = false;
         if (!res.ltAppearance.v3Migrated) {
           app.overlayStyle = app.overlayStyle || "cinema";
-          app.bgOpacity = res.ltAppearance.bgOpacity === 82 ? 36 : (app.bgOpacity ?? 36);
+          app.bgOpacity = res.ltAppearance.bgOpacity === 82 ? 32 : (app.bgOpacity ?? 32);
           app.v3Migrated = true;
-          storageSet({ ltAppearance: app });
+          dirty = true;
         }
+        if (!res.ltAppearance.v31Migrated) {
+          if (app.origSize >= 19) app.origSize = 15;
+          if (app.transSize >= 15) app.transSize = 14;
+          if (app.maxWidth >= 80) app.maxWidth = 70;
+          if (app.bottomOffset === 56 || app.bottomOffset === 58) app.bottomOffset = 48;
+          if (app.bgOpacity === 36) app.bgOpacity = 32;
+          app.v31Migrated = true;
+          dirty = true;
+        }
+        if (dirty) storageSet({ ltAppearance: app });
         state.appearance = app;
       } else {
         storageSet({ ltAppearance: { ...DEFAULT_APPEARANCE } });
@@ -405,7 +417,7 @@
 
   async function reevaluateAutoSkipForCurrentVideo() {
     if (!isWatchPage()) return;
-    const sample = state.subtitles.slice(0, 10).map((s) => s.text).join(" ");
+    const sample = DTLang.sampleSubtitlesEvenly(state.subtitles, 24);
     const curTrack = state.tracks[state.currentTrackIndex];
     const dec = await evaluateAndApplyAutoSkip({
       subSampleText: sample,
@@ -681,8 +693,8 @@
   function updateResponsiveScale(playerEl) {
     if (!overlayEl || !playerEl) return;
     const w = playerEl.clientWidth || 960;
-    // Gentle scaling: 0.78 on small windows / Shorts, 1.0 on standard 960px, up to 1.22 on 4K fullscreen
-    const scale = Math.max(0.78, Math.min(1.22, w / 980));
+    // Compact cinema scaling: ~0.86 small window, ~0.93 normal 960px, ~1.06 max in 1080p/4K fullscreen
+    const scale = Math.max(0.84, Math.min(1.06, 0.86 + Math.max(0, w - 640) / 4800));
     overlayEl.style.setProperty("--lt-scale", scale.toFixed(3));
   }
 
@@ -724,18 +736,18 @@
   function applyAppearanceToOverlay() {
     if (!overlayEl) return;
     const a = state.appearance;
-    const opacity = Math.max(0, Math.min(0.95, (a.bgOpacity ?? 36) / 100));
+    const opacity = Math.max(0, Math.min(0.95, (a.bgOpacity ?? 32) / 100));
     const style = a.overlayStyle || "cinema";
 
     overlayEl.classList.remove("lt-style-cinema", "lt-style-outline", "lt-style-frosted", "lt-style-classic");
     overlayEl.classList.add(`lt-style-${style === "below" ? "cinema" : style}`);
 
-    overlayEl.style.setProperty("--lt-orig-size", (a.origSize || 20) + "px");
-    overlayEl.style.setProperty("--lt-trans-size", (a.transSize || 16) + "px");
+    overlayEl.style.setProperty("--lt-orig-size", (a.origSize || 15) + "px");
+    overlayEl.style.setProperty("--lt-trans-size", (a.transSize || 14) + "px");
     overlayEl.style.setProperty("--lt-orig-color", a.origColor || "#f4f7fc");
     overlayEl.style.setProperty("--lt-trans-color", a.transColor || "#fde68a");
-    overlayEl.style.setProperty("--lt-bottom", (a.bottomOffset ?? 56) + "px");
-    overlayEl.style.setProperty("--lt-max-width", (a.maxWidth ?? 82) + "%");
+    overlayEl.style.setProperty("--lt-bottom", (a.bottomOffset ?? 48) + "px");
+    overlayEl.style.setProperty("--lt-max-width", (a.maxWidth ?? 70) + "%");
     overlayEl.style.setProperty("--lt-bg-alpha", String(opacity));
 
     const gm = a.glowMode || "none";
@@ -1040,7 +1052,7 @@
         if (wList.length > 0) words = wList;
       }
 
-      const text = bodyRaw.replace(wordTagRe, "").replace(/[♪♫]+/g, "").replace(/\s+/g, " ").trim();
+      const text = DTLang.cleanSubtitleText(bodyRaw.replace(wordTagRe, ""));
       for (const startMs of times) rawEntries.push({ startMs, text, words });
     }
 
@@ -1152,7 +1164,7 @@
     state.pausedAtIndex = -1;
     if (!state.currentVideoId) state.currentVideoId = meta.videoId || location.href;
 
-    const sample = parsed.slice(0, 10).map((s) => s.text).join(" ");
+    const sample = DTLang.sampleSubtitlesEvenly(parsed, 24);
     const det = await detectLangViaBg(sample);
     state.currentLang = det.lang || "auto";
     state.detectedVideoLang = det.lang || "";
@@ -1246,7 +1258,7 @@
       .map((item) => {
         const startMs = Math.round((Number(item.from) || 0) * 1000);
         const endMs = Math.max(startMs + 350, Math.round((Number(item.to) || (Number(item.from) || 0) + 2) * 1000));
-        const text = (item.content || "").replace(/\s+/g, " ").trim();
+        const text = DTLang.cleanSubtitleText(item.content || "");
         return { startMs, endMs, text, trans: biliDomCache.get(text) || "" };
       })
       .filter((c) => c.text)
@@ -1270,7 +1282,7 @@
     state.activeIndex = -1;
     state.pausedAtIndex = -1;
 
-    const sample = parsed.slice(0, 10).map((s) => s.text).join(" ");
+    const sample = DTLang.sampleSubtitlesEvenly(parsed, 24);
     const dec = await evaluateAndApplyAutoSkip({ subSampleText: sample, trackLang: "zh-CN", title: getVideoMusicMeta().title });
     state.currentLang = dec.videoLang && dec.videoLang !== "auto" ? dec.videoLang : "zh-CN";
 
@@ -1294,7 +1306,7 @@
     if (!nodes.length) {
       nodes = biliObservedWrap.querySelectorAll(".bili-subtitle-x-subtitle-panel-text, .bpx-player-subtitle-panel-text, .bilibili-player-video-subtitle-item-text");
     }
-    return Array.from(nodes).map((el) => el.textContent.trim()).filter(Boolean).join(" ");
+    return DTLang.cleanSubtitleText(Array.from(nodes).map((el) => el.textContent.trim()).filter(Boolean).join(" "));
   }
 
   async function handleBiliDomTextChange() {
@@ -1531,7 +1543,7 @@
       if (timeParts.length < 2) continue;
       const startMs = timeStrToMs(timeParts[0]);
       const endMs = timeStrToMs(timeParts[1].split(/\s+/)[0]);
-      const text = lines.slice(timeLineIdx + 1).join(" ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+      const text = DTLang.cleanSubtitleText(lines.slice(timeLineIdx + 1).join(" "));
       if (text && endMs > startMs) subs.push({ startMs, endMs, text, trans: "" });
     }
     subs.sort((a, b) => a.startMs - b.startMs);
@@ -1640,27 +1652,21 @@
       let fullText = "";
 
       for (const s of ev.segs) {
-        const piece = (s.utf8 || "").replace(/\s+/g, " ");
+        const piece = (s.utf8 || "").replace(/\r?\n/g, " ");
         if (!piece) continue;
         if (typeof s.tOffsetMs === "number" && s.tOffsetMs > 0) hasTiming = true;
         const segAbsMs = startMs + (typeof s.tOffsetMs === "number" ? s.tOffsetMs : 0);
         fullText += piece;
 
-        const cleanPiece = piece
-          .replace(/\[\s*(?:music|âm nhạc|nhạc|instrumental|singing|applause|vỗ tay|laughter|cheering)\s*\]/gi, " ")
-          .replace(/[♪♫]+/g, " ");
-        const parts = cleanPiece.trim().split(/\s+/).filter(Boolean);
+        const cleanPiece = DTLang.cleanSubtitleText(piece);
+        const parts = cleanPiece ? cleanPiece.split(/\s+/).filter(Boolean) : [];
         if (parts.length === 1) rawWords.push({ text: parts[0], startMs: segAbsMs });
         else if (parts.length > 1) {
           parts.forEach((p, pIdx) => rawWords.push({ text: p, startMs: segAbsMs + pIdx * 110 }));
         }
       }
 
-      const text = fullText
-        .replace(/\[\s*(?:music|âm nhạc|nhạc|instrumental|singing|applause|vỗ tay|laughter|cheering)\s*\]/gi, " ")
-        .replace(/[♪♫]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+      const text = DTLang.cleanSubtitleText(fullText);
       if (!text) continue;
 
       const words = hasTiming && rawWords.length > 0 ? rawWords : null;
@@ -1703,17 +1709,17 @@
 
           if (
             !prevEndsSentence &&
-            gap < 750 &&
-            combinedLen <= 76 &&
-            prevWordsCount < 13 &&
-            (currWords <= 3 || currStartsLower || prevEndsCommaOrLink)
+            gap < 900 &&
+            combinedLen <= 92 &&
+            prevWordsCount < 15 &&
+            (currWords <= 4 || currStartsLower || prevEndsCommaOrLink)
           ) {
             if (prev.words || item.words) {
               const pWords = prev.words || buildEstimatedWords(prev.text, prev.startMs, prev.endMs);
               const cWords = item.words || buildEstimatedWords(item.text, item.startMs, item.endMs);
               prev.words = [...pWords, ...cWords];
             }
-            prev.text = `${prev.text} ${item.text}`.replace(/\s+/g, " ").trim();
+            prev.text = DTLang.cleanSubtitleText(`${prev.text} ${item.text}`);
             prev.endMs = Math.max(prev.endMs, item.endMs);
             continue;
           }
@@ -1791,6 +1797,9 @@
     const targetVideoId = state.currentVideoId;
     const runId = ++state.translateRunId;
     const tl = getEffectiveTargetLang();
+    if (DTLang.languagesMatch(sourceLang, tl, { strictChinese: true })) {
+      return;
+    }
     const videoTitle = getVideoMusicMeta().title;
 
     const startIdx =
@@ -1931,13 +1940,15 @@
     }
     const wrap = overlayEl.querySelector(".lt-lines-wrap") || overlayEl;
     let transLine = wrap.querySelector(".lt-overlay-trans");
-    if (sub.trans) {
+    const cleanTrans = sub.trans ? DTLang.cleanSubtitleText(sub.trans) : "";
+    const showCleanTrans = cleanTrans && !DTLang.isSameText(sub.text, cleanTrans);
+    if (showCleanTrans) {
       if (!transLine) {
         transLine = document.createElement("div");
         transLine.className = "lt-overlay-trans";
         wrap.appendChild(transLine);
       }
-      transLine.textContent = sub.trans;
+      transLine.textContent = cleanTrans;
     } else if (transLine) {
       transLine.remove();
     }
@@ -1956,8 +1967,10 @@
     }
 
     const mode = state.appearance.displayMode || "both";
+    const cleanTrans = sub.trans ? DTLang.cleanSubtitleText(sub.trans) : "";
+    const distinctTrans = cleanTrans && !DTLang.isSameText(sub.text, cleanTrans) ? cleanTrans : "";
     const showOrig = mode === "both" || mode === "orig";
-    const showTrans = (mode === "both" || mode === "trans") && !!sub.trans;
+    const showTrans = (mode === "both" || mode === "trans") && !!distinctTrans;
 
     if (!showOrig && !showTrans) {
       overlayEl.style.display = "none";
@@ -2033,7 +2046,7 @@
     if (showTrans) {
       const transLine = document.createElement("div");
       transLine.className = "lt-overlay-trans";
-      transLine.textContent = sub.trans;
+      transLine.textContent = distinctTrans;
       linesWrap.appendChild(transLine);
     }
 
@@ -2509,8 +2522,8 @@
       state.pausedAtIndex = -1;
 
       if (state.subtitles.length > 0) {
-        // Confirm actual subtitle text language via CLD3 + heuristic!
-        const sample = state.subtitles.slice(0, 12).map((s) => s.text).join(" ");
+        // Sample evenly across entire video so English/music intro never fools whole-video detection!
+        const sample = DTLang.sampleSubtitlesEvenly(state.subtitles, 24);
         const dec = await evaluateAndApplyAutoSkip({
           subSampleText: sample,
           trackLang: event.data.lang || state.tracks[state.currentTrackIndex]?.languageCode || "",
@@ -2531,9 +2544,11 @@
           detectedVideoLang: state.detectedVideoLang
         });
 
-        if (!dec.shouldSkip && state.enabled) {
+        if (!dec.shouldSkip && state.enabled && !DTLang.languagesMatch(state.currentLang, getEffectiveTargetLang(), { strictChinese: true })) {
           checkSubtitleTick();
           translateAllSubtitles(state.currentLang);
+        } else if (!dec.shouldSkip && state.enabled) {
+          checkSubtitleTick();
         }
       } else {
         setStatus("Không tìm thấy lời phụ đề.", false);
@@ -2575,6 +2590,7 @@
       state.isLrclibActive = false;
       state.autoSkipped = false;
       state.autoSkipReason = "";
+      state.manualOverrideVideoId = null;
       state.lrcOffsetMs = 0;
       state.videoEl = null;
       if (isWatchPage()) {

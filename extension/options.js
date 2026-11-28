@@ -35,19 +35,20 @@
     overlayStyle: "cinema",
     subOrder: "orig-first",
     displayMode: "both",
-    origSize: 20,
-    transSize: 16,
+    origSize: 15,
+    transSize: 14,
     origColor: "#f4f7fc",
     transColor: "#fde68a",
-    bgOpacity: 36,
-    bottomOffset: 56,
-    maxWidth: 82,
+    bgOpacity: 32,
+    bottomOffset: 48,
+    maxWidth: 70,
     autoControlDodge: true,
     glowMode: "none",
     glowSpeed: 1.0,
     glowColor: "#7ef7d6",
     customPos: null,
-    v3Migrated: true
+    v3Migrated: true,
+    v31Migrated: true
   };
 
   const PROVIDER_LABELS = {
@@ -284,13 +285,13 @@
     if (apSubOrder) apSubOrder.value = appearance.subOrder || "orig-first";
     if (apControlDodge) apControlDodge.value = String(appearance.autoControlDodge !== false);
     apMode.value = appearance.displayMode || "both";
-    apOrigSize.value = appearance.origSize || 20;
-    apTransSize.value = appearance.transSize || 16;
+    apOrigSize.value = appearance.origSize || 15;
+    apTransSize.value = appearance.transSize || 14;
     apOrigColor.value = appearance.origColor || "#f4f7fc";
     apTransColor.value = appearance.transColor || "#fde68a";
-    apOpacity.value = appearance.bgOpacity ?? 36;
-    apBottom.value = appearance.bottomOffset ?? 56;
-    if (apMaxWidth) apMaxWidth.value = appearance.maxWidth || 82;
+    apOpacity.value = appearance.bgOpacity ?? 32;
+    apBottom.value = appearance.bottomOffset ?? 48;
+    if (apMaxWidth) apMaxWidth.value = appearance.maxWidth || 70;
     if (apGlowMode) apGlowMode.value = appearance.glowMode === "spotify" ? "lyric" : (appearance.glowMode || "none");
     if (apGlowSpeed) apGlowSpeed.value = appearance.glowSpeed || 1.0;
     if (apGlowColor) apGlowColor.value = appearance.glowColor || "#7ef7d6";
@@ -314,7 +315,8 @@
       glowMode: apGlowMode ? apGlowMode.value : "none",
       glowSpeed: apGlowSpeed ? parseFloat(apGlowSpeed.value) : 1.0,
       glowColor: apGlowColor ? apGlowColor.value : "#7ef7d6",
-      v3Migrated: true
+      v3Migrated: true,
+      v31Migrated: true
     };
     renderPreview();
     api.storage.local.set({ ltAppearance: appearance });
@@ -573,6 +575,15 @@
     }
     if (stored?.ltAppearance) {
       appearance = { ...DEFAULT_APPEARANCE, ...stored.ltAppearance };
+      if (!stored.ltAppearance.v31Migrated) {
+        if (appearance.origSize >= 19) appearance.origSize = 15;
+        if (appearance.transSize >= 15) appearance.transSize = 14;
+        if (appearance.maxWidth >= 80) appearance.maxWidth = 70;
+        if (appearance.bottomOffset === 56 || appearance.bottomOffset === 58) appearance.bottomOffset = 48;
+        if (appearance.bgOpacity === 36) appearance.bgOpacity = 32;
+        appearance.v31Migrated = true;
+        api.storage.local.set({ ltAppearance: appearance });
+      }
     }
 
     optUiLang.value = settings.uiLang || "vi";
