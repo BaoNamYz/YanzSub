@@ -2631,7 +2631,17 @@
 
       await localeReadyPromise;
       const targetLang = getEffectiveTargetLang();
-      const preferredIdx = DTLang.pickPreferredTrackIndex(state.tracks, state.defaultAudioLang, targetLang);
+      const titleDet = (!state.defaultAudioLang && state.currentVideoTitle)
+        ? await detectLangViaBg(state.currentVideoTitle)
+        : { lang: "", confidence: 0 };
+      if (state.currentVideoId !== incomingVid) return;
+      const preferredIdx = DTLang.pickPreferredTrackIndex(
+        state.tracks,
+        state.defaultAudioLang,
+        targetLang,
+        titleDet.confidence >= 0.65 ? titleDet.lang : "",
+        state.currentVideoTitle
+      );
       state.currentTrackIndex = preferredIdx;
       const chosenTrack = state.tracks[state.currentTrackIndex];
 
@@ -2735,21 +2745,23 @@
 
         if (incomingVid && state.currentVideoId && state.currentVideoId !== incomingVid) return;
 
+        if (state.statusIsError) setStatus("", false);
         state.currentLang = dec.videoLang && dec.videoLang !== "auto"
           ? dec.videoLang
           : (DTLang.normalizeLangCode(event.data.lang) || "auto");
 
-        // Sync active track dropdown only if user switched to a DIFFERENT language in YouTube's gear menu
-        if (event.data.lang && state.tracks.length > 0) {
+        // Sync active track dropdown when actual subtitle/transcript language differs from selected track
+        const resolvedTrackLang = event.data.lang || (state.currentLang && state.currentLang !== "auto" ? state.currentLang : "");
+        if (resolvedTrackLang && state.tracks.length > 0) {
           const curTrack = state.tracks[state.currentTrackIndex];
-          if (!curTrack || !DTLang.languagesMatch(curTrack.languageCode, event.data.lang, { strictChinese: true })) {
+          if (!curTrack || !DTLang.languagesMatch(curTrack.languageCode, resolvedTrackLang, { strictChinese: true })) {
             const manualIdx = state.tracks.findIndex(
-              (t) => !t.isAuto && DTLang.languagesMatch(t.languageCode, event.data.lang, { strictChinese: true })
+              (t) => !t.isAuto && DTLang.languagesMatch(t.languageCode, resolvedTrackLang, { strictChinese: true })
             );
             const matchIdx =
               manualIdx !== -1
                 ? manualIdx
-                : state.tracks.findIndex((t) => DTLang.languagesMatch(t.languageCode, event.data.lang, { strictChinese: true }));
+                : state.tracks.findIndex((t) => DTLang.languagesMatch(t.languageCode, resolvedTrackLang, { strictChinese: true }));
             if (matchIdx !== -1) state.currentTrackIndex = matchIdx;
           }
         }
@@ -2758,6 +2770,7 @@
           type: "LT_POPUP_SYNC",
           subtitles: state.subtitles,
           activeIndex: -1,
+          currentTrackIndex: state.currentTrackIndex,
           autoSkipped: state.autoSkipped,
           autoSkipReason: state.autoSkipReason,
           detectedVideoLang: state.detectedVideoLang

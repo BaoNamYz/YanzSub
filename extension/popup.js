@@ -573,6 +573,10 @@
       pageState.activeIndex = msg.activeIndex ?? -1;
       if (msg.autoSkipped !== undefined) pageState.autoSkipped = !!msg.autoSkipped;
       if (msg.detectedVideoLang) pageState.detectedVideoLang = msg.detectedVideoLang;
+      if (msg.currentTrackIndex !== undefined && msg.currentTrackIndex !== pageState.currentTrackIndex) {
+        pageState.currentTrackIndex = msg.currentTrackIndex;
+        renderTracks();
+      }
       renderGeoBar();
       renderSubtitles();
     } else if (msg.type === "LT_POPUP_STATUS") {

@@ -428,21 +428,45 @@
   }
 
   // Pick the best ORIGINAL-language subtitle track on a video (avoids accidentally picking
-  // a translated Vietnamese track on an English/Japanese video and false-triggering auto-skip!)
-  function pickPreferredTrackIndex(tracks, defaultAudioLang, targetLang) {
+  // a translated Vietnamese track OR alphabetical Arabic track[0] on an English/Japanese video!)
+  function pickPreferredTrackIndex(tracks, defaultAudioLang, targetLang, titleLang = "", videoTitle = "") {
     if (!Array.isArray(tracks) || tracks.length === 0) return 0;
     const normAudio = normalizeLangCode(defaultAudioLang);
     const normTarget = normalizeLangCode(targetLang);
+    const normTitle = normalizeLangCode(titleLang);
 
-    // 1. Manual (non-auto) track matching the video's true spoken audio language
-    if (normAudio && normAudio !== "auto") {
-      const manualAudio = tracks.findIndex((t) => !t.isAuto && languagesMatch(t.languageCode, normAudio, { strictChinese: true }));
-      if (manualAudio !== -1) return manualAudio;
-      const autoAudio = tracks.findIndex((t) => languagesMatch(t.languageCode, normAudio, { strictChinese: true }));
-      if (autoAudio !== -1) return autoAudio;
+    const findManualThenAny = (lang) => {
+      if (!lang || lang === "auto") return -1;
+      const m = tracks.findIndex((t) => !t.isAuto && languagesMatch(t.languageCode, lang, { strictChinese: true }));
+      if (m !== -1) return m;
+      return tracks.findIndex((t) => languagesMatch(t.languageCode, lang, { strictChinese: true }));
+    };
+
+    // 1. Track matching the video's true spoken audio language (adaptiveFormats or ASR)
+    const byAudio = findManualThenAny(normAudio);
+    if (byAudio !== -1) return byAudio;
+
+    // 2. If any ASR track exists, its languageCode is YouTube's speech-recognized spoken language
+    const asrTrack = tracks.find((t) => t.isAuto && t.languageCode);
+    if (asrTrack) {
+      const byAsr = findManualThenAny(asrTrack.languageCode);
+      if (byAsr !== -1) return byAsr;
     }
 
-    // 2. Manual track whose language is NOT the user's target language (original foreign track)
+    // 3. Track matching the video title's detected language (e.g. en/ja/ko/zh/vi/ar/ru...)
+    const byTitle = findManualThenAny(normTitle);
+    if (byTitle !== -1) return byTitle;
+
+    // 4. Latin-script title tie-breaker: prefer English over arbitrary alphabetical index 0 (e.g. Arabic "ar")
+    const titleStr = String(videoTitle || "");
+    const hasLatin = /[A-Za-z]{3,}/.test(titleStr);
+    const hasNonLatinScript = /[\u0600-\u06ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff\u0e00-\u0e7f\u0900-\u097f]/.test(titleStr);
+    if ((!titleStr || (hasLatin && !hasNonLatinScript)) && normTarget !== "en") {
+      const byEn = findManualThenAny("en");
+      if (byEn !== -1) return byEn;
+    }
+
+    // 5. Manual track whose language is NOT the user's target language (original foreign track)
     if (normTarget && normTarget !== "auto") {
       const manualForeign = tracks.findIndex((t) => !t.isAuto && !languagesMatch(t.languageCode, normTarget, { strictChinese: true }));
       if (manualForeign !== -1) return manualForeign;
@@ -450,7 +474,7 @@
       if (autoForeign !== -1) return autoForeign;
     }
 
-    // 3. Any manual track, else track 0
+    // 6. Any manual track, else track 0
     const anyManual = tracks.findIndex((t) => !t.isAuto);
     return anyManual !== -1 ? anyManual : 0;
   }
