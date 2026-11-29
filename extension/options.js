@@ -477,7 +477,7 @@
       const esc = (s) => `"${String(s || "").replace(/"/g, '""')}"`;
       csvRows.push([esc(x.word), esc(x.phonetic), esc(x.meaning), esc(x.sentence)].join(","));
     });
-    downloadFile("duaztube-pro-vocab.csv", "\uFEFF" + csvRows.join("\n"), "text/csv;charset=utf-8");
+    downloadFile("yanzsub-vocab.csv", "\uFEFF" + csvRows.join("\n"), "text/csv;charset=utf-8");
   });
 
   // --- CACHE & BACKUP ---
@@ -510,7 +510,7 @@
 
   async function exportAllJson() {
     const all = await api.storage.local.get(["ltSettings", "ltAppearance", "ltSavedWords"]);
-    downloadFile("duaztube-pro-backup.json", JSON.stringify(all, null, 2), "application/json");
+    downloadFile("yanzsub-backup.json", JSON.stringify(all, null, 2), "application/json");
   }
 
   const fileInput = document.getElementById("file-import");

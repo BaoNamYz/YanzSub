@@ -79,14 +79,14 @@ fs.rmSync(stageBase, { recursive: true, force: true });
 // Chromium build
 const chromeStage = path.join(stageBase, "chromium");
 copyTree(extDir, chromeStage, new Set(["manifest.firefox.json"]));
-const chromeZip = path.join(distDir, `DuazTube-Pro-v${verChrome}-chromium.zip`);
+const chromeZip = path.join(distDir, `YanzSub-v${verChrome}-chromium.zip`);
 zipDir(chromeStage, chromeZip);
 
 // Firefox build
 const ffStage = path.join(stageBase, "firefox");
 copyTree(extDir, ffStage, new Set(["manifest.json", "manifest.firefox.json"]));
 fs.copyFileSync(path.join(extDir, "manifest.firefox.json"), path.join(ffStage, "manifest.json"));
-const ffZip = path.join(distDir, `DuazTube-Pro-v${verFirefox}-firefox.zip`);
+const ffZip = path.join(distDir, `YanzSub-v${verFirefox}-firefox.zip`);
 zipDir(ffStage, ffZip);
 
 fs.rmSync(stageBase, { recursive: true, force: true });

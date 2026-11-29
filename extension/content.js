@@ -451,20 +451,20 @@
   // ============================================================
   // PLAYER CONTROL BAR TOGGLE BUTTON
   // ============================================================
-  const PLAYER_ICON_DATA_URI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMxMDE2MjkiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMWMyNzQ1Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNiZykiLz4KICA8cmVjdCB4PSIzIiB5PSIzIiB3aWR0aD0iNTgiIGhlaWdodD0iNTgiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZDhiNDY3IiBzdHJva2Utd2lkdGg9IjIuNSIvPgogIDxwYXRoIGQ9Ik0zOCAxNCBBMTUgMTUgMCAxIDAgMzggNDIgQTExIDExIDAgMSAxIDM4IDE0IFoiIGZpbGw9IiNlOGM4N2EiLz4KICA8Y2lyY2xlIGN4PSIzMyIgY3k9IjI4IiByPSI1LjUiIGZpbGw9IiNkOTQ4NWYiIHN0cm9rZT0iI2Y1ZDk5NiIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KICA8Y2lyY2xlIGN4PSI0OCIgY3k9IjE4IiByPSIyLjIiIGZpbGw9IiM2N2U4YzQiLz4KICA8Y2lyY2xlIGN4PSIxNyIgY3k9IjQ2IiByPSIxLjgiIGZpbGw9IiM2N2U4YzQiLz4KICA8cmVjdCB4PSIxNiIgeT0iNDkiIHdpZHRoPSIzMiIgaGVpZ2h0PSIzLjUiIHJ4PSIxLjc1IiBmaWxsPSIjZWVmM2ZiIi8+CiAgPHJlY3QgeD0iMjIiIHk9IjU0LjUiIHdpZHRoPSIyMCIgaGVpZ2h0PSIyLjgiIHJ4PSIxLjQiIGZpbGw9IiNlY2QwOGIiLz4KPC9zdmc+";
+  const PLAYER_ICON_DATA_URI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InlzLWJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMwYjQ2ZTUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSI1NSUiIHN0b3AtY29sb3I9IiMxZDhjZmYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMzhiZGY4Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJ5cy1zaGluZSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZmZmZmZmIiBzdG9wLW9wYWNpdHk9IjAuMjQiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjZmZmZmZmIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJ5cy1kcm9wIiB4PSItMTUlIiB5PSItMTUlIiB3aWR0aD0iMTMwJSIgaGVpZ2h0PSIxMzUlIj4KICAgICAgPGZlRHJvcFNoYWRvdyBkeD0iMCIgZHk9IjEuNSIgc3RkRGV2aWF0aW9uPSIxLjQiIGZsb29kLWNvbG9yPSIjMDYyMjcwIiBmbG9vZC1vcGFjaXR5PSIwLjM0Ii8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTUiIGZpbGw9InVybCgjeXMtYmcpIi8+CiAgPHBhdGggZD0iTTE1IDIgSDQ5IEExMyAxMyAwIDAgMSA2MiAxNSBWMjUgUTMyIDMzIDIgMjUgVjE1IEExMyAxMyAwIDAgMSAxNSAyIFoiIGZpbGw9InVybCgjeXMtc2hpbmUpIi8+CiAgPHJlY3QgeD0iMiIgeT0iMiIgd2lkdGg9IjYwIiBoZWlnaHQ9IjYwIiByeD0iMTMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utb3BhY2l0eT0iMC4yNiIgc3Ryb2tlLXdpZHRoPSIxLjgiLz4KICA8IS0tIENlbnRlcmVkIGdlb21ldHJpYyB3aGl0ZSBZIG1vbm9ncmFtIC0tPgogIDxwYXRoIGQ9Ik0xOS41IDE1IEwzMiAzMC41IEw0NC41IDE1IE0zMiAzMC41IEwzMiA0MS41IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGZpbHRlcj0idXJsKCN5cy1kcm9wKSIvPgogIDwhLS0gQ2xlYW4gYnJlYXRoaW5nLXJvb20gc3BhcmsgdG9wLXJpZ2h0IC0tPgogIDxwYXRoIGQ9Ik01Mi41IDkuNSBMNTMuNCAxMS45IEw1NS44IDEyLjggTDUzLjQgMTMuNyBMNTIuNSAxNi4xIEw1MS42IDEzLjcgTDQ5LjIgMTIuOCBMNTEuNiAxMS45IFoiIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC45NSIvPgogIDwhLS0gQ3Jpc3AgZHVhbC1zdWJ0aXRsZSBiYXJzIC0tPgogIDxyZWN0IHg9IjE0IiB5PSI0OC4yIiB3aWR0aD0iMzYiIGhlaWdodD0iNC4yIiByeD0iMi4xIiBmaWxsPSIjZmZmZmZmIiBmaWx0ZXI9InVybCgjeXMtZHJvcCkiLz4KICA8cmVjdCB4PSIyMSIgeT0iNTQuNiIgd2lkdGg9IjIyIiBoZWlnaHQ9IjMuMiIgcng9IjEuNiIgZmlsbD0iI2RiZWFmZSIgZmlsbC1vcGFjaXR5PSIwLjkyIi8+Cjwvc3ZnPg==";
 
   function updatePlayerToggleBtn() {
     if (!playerToggleBtn) return;
     const active = isOverlayAllowed();
     playerToggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
     if (state.autoSkipped) {
-      playerToggleBtn.title = `DuazTube Pro: ${state.autoSkipReason || "Tự ẩn do cùng ngôn ngữ (Bấm để bật)"}`;
+      playerToggleBtn.title = `YanzSub: ${state.autoSkipReason || "Tự ẩn do cùng ngôn ngữ (Bấm để bật)"}`;
     } else if (state.statusIsError && state.statusMsg) {
-      playerToggleBtn.title = `DuazTube Pro: ${state.statusMsg}`;
+      playerToggleBtn.title = `YanzSub: ${state.statusMsg}`;
     } else {
       playerToggleBtn.title = state.enabled
-        ? "DuazTube Pro: Đang bật phụ đề (Bấm để tắt)"
-        : "DuazTube Pro: Đang tắt phụ đề (Bấm để bật)";
+        ? "YanzSub: Đang bật phụ đề (Bấm để tắt)"
+        : "YanzSub: Đang tắt phụ đề (Bấm để bật)";
     }
     if (playerToggleImg) {
       playerToggleImg.style.opacity = active ? "1" : (state.autoSkipped ? "0.62" : "0.4");
@@ -473,7 +473,7 @@
     if (playerToggleSlash) playerToggleSlash.style.display = (!state.enabled && !state.autoSkipped) ? "block" : "none";
     if (playerToggleBar) {
       playerToggleBar.style.opacity = active ? "1" : (state.autoSkipped ? "0.7" : "0");
-      playerToggleBar.style.background = state.autoSkipped ? "#67e8c4" : "#ecd08b";
+      playerToggleBar.style.background = state.autoSkipped ? "#93c5fd" : "#38bdf8";
     }
   }
 
@@ -555,7 +555,7 @@
 
     const img = document.createElement("img");
     img.src = PLAYER_ICON_DATA_URI;
-    img.alt = "DuazTube Pro";
+    img.alt = "YanzSub";
     img.draggable = false;
     img.style.cssText = IS_YT
       ? "width:22px;height:22px;border-radius:5px;object-fit:contain;pointer-events:none;transition:opacity 0.15s ease,filter 0.15s ease;"
@@ -580,8 +580,8 @@
 
     const bar = document.createElement("span");
     bar.style.cssText = IS_YT
-      ? "position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:18px;height:2.5px;border-radius:2px;background:#ecd08b;pointer-events:none;transition:opacity 0.15s ease;"
-      : "position:absolute;bottom:0px;left:50%;transform:translateX(-50%);width:16px;height:2px;border-radius:2px;background:#ecd08b;pointer-events:none;transition:opacity 0.15s ease;";
+      ? "position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:18px;height:2.5px;border-radius:2px;background:#38bdf8;pointer-events:none;transition:opacity 0.15s ease;"
+      : "position:absolute;bottom:0px;left:50%;transform:translateX(-50%);width:16px;height:2px;border-radius:2px;background:#38bdf8;pointer-events:none;transition:opacity 0.15s ease;";
 
     btn.append(img, slashSvg, bar);
     btn.addEventListener("click", (e) => {
@@ -2416,11 +2416,11 @@
 
   function exportSubtitles(format) {
     if (!state.subtitles || state.subtitles.length === 0) return false;
-    const baseName = (document.title || "DuazTube_Subtitles")
+    const baseName = (document.title || "YanzSub_Subtitles")
       .replace(/\s*-\s*YouTube$/i, "")
       .replace(/_哔哩哔哩_bilibili$/i, "")
       .replace(/[\\/:*?"<>|]/g, "_")
-      .trim() || "DuazTube_Subtitles";
+      .trim() || "YanzSub_Subtitles";
 
     let content = "";
     let ext = "srt";

@@ -1,4 +1,4 @@
-/* Hide native captions only when DuazTube Pro has active subtitles (keep DOM readable for live observer) */
+/* Hide native captions only when YanzSub has active subtitles (keep DOM readable for live observer) */
 body.lt-hide-yt-subs .ytp-caption-window-container,
 body.lt-hide-yt-subs .bpx-player-subtitle-wrap,
 body.lt-hide-yt-subs .bili-subtitle-x-subtitle-panel,

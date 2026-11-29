@@ -1,8 +1,8 @@
-# DuazTube Pro v3.0.0
+# YanzSub v3.4.0
 
-Smart geo-aware dual subtitles, 60+ language AI translation, persistent IndexedDB cache, and unobtrusive cinema overlay for **YouTube**, **YouTube Shorts**, **YouTube Music**, and **Bilibili** (Chromium & Firefox MV3).
+Smart geo-aware dual subtitles, 60+ language AI translation, persistent IndexedDB cache, YouTube `get_panel` HTTP 429 fallback, and unobtrusive cinema overlay for **YouTube**, **YouTube Shorts**, **YouTube Music**, and **Bilibili** (Chromium & Firefox MV3).
 
-> Forked and upgraded from [JumStarz/DuazTube](https://github.com/JumStarz/DuazTube) v2.0.6.
+> Originally forked from [JumStarz/DuazTube](https://github.com/JumStarz/DuazTube) v2.0.6 and rebuilt as **YanzSub**.
 
 ## Key Upgrades in v3.0.0
 
@@ -33,7 +33,7 @@ Smart geo-aware dual subtitles, 60+ language AI translation, persistent IndexedD
   3. Click **Load unpacked** and select `extension/`.
 - **Firefox:**
   1. Run `node scripts/package.mjs`.
-  2. Load `dist/DuazTube-Pro-v3.0.0-firefox.zip` via `about:debugging` or sign via AMO.
+  2. Load `dist/YanzSub-v3.4.0-firefox.zip` via `about:debugging` or sign via AMO.
 
 ## Build & Test
 

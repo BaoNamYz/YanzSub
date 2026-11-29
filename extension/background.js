@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ============================================================
 // 1. PERSISTENT INDEXEDDB + L1 MEMORY TRANSLATION CACHE
 // ============================================================
-const IDB_NAME = "DuazTubeProCacheDB";
+const IDB_NAME = "YanzSubCacheDB";
 const IDB_STORE = "translations";
 const IDB_MAX_ENTRIES = 30000;
 const MEM_CACHE_MAX = 3000;
@@ -1072,7 +1072,7 @@ async function lrclibSearchRequest(params) {
   const qs = new URLSearchParams(params).toString();
   const res = await fetchWithTimeout(
     `https://lrclib.net/api/search?${qs}`,
-    { headers: { "Lrclib-Client": "DuazTube Pro v3.0.0" } },
+    { headers: { "Lrclib-Client": "YanzSub v3.4.0" } },
     4200
   );
   if (!res.ok) throw new Error(`LRCLIB HTTP ${res.status}`);
