@@ -264,8 +264,10 @@
   // ============================================================
   // OFFLINE SCRIPT & DIACRITIC LANGUAGE DETECTOR
   // ============================================================
+  // Strict Vietnamese-only characters (never appear in English; rare/distinctive vs other Latin scripts)
   const VI_UNIQUE_RE = /[ăâđêôơưĂÂĐÊÔƠƯằắẳẵặẰẮẲẴẶầấẩẫậẦẤẨẪẬềếểễệỀẾỂỄỆồốổỗộỒỐỔỖỘờớởỡợỜỚỞỠỢừứửữựỪỨỬỮỰảãạẢÃẠẻẽẹẺẼẸỉĩịỈĨỊỏõọỎÕỌủũụỦŨỤỷỹỵỶỸỴ]/g;
-  const VI_WORDS_RE = /\b(không|của|những|người|được|trong|này|với|nhưng|cũng|mình|bạn|các|cho|một|rất|khi|nếu|thì|vì|đã|đang|sẽ|nhiều|hơn|từ|làm|đi|về|nói|biết|thấy|xem|giờ|quá|nhé|nha|luôn|vậy|thế|chúng|tôi|anh|em|chị|ông|bà|phải|muốn|cần|thể|hết|chỉ|đều|đến|ra|vào|lên|xuống|lại|chưa|rồi|đây|đó|kia|nào|sao|gì|ai|đâu|như|mà|hay|hoặc|tại|theo|sau|trước|giữa|trên|dưới|còn|nữa|quá|lắm|thật|cực|kiểu|thứ|cái|con|chiếc|bài|câu|chữ)\b/gi;
+  // ONLY strictly diacritic Vietnamese words (ZERO plain ASCII words like "ai", "con", "em", "hay"!)
+  const VI_WORDS_RE = /(?:^|[\s,.;:!?()'"-])(không|của|những|người|được|này|với|nhưng|cũng|mình|bạn|các|một|rất|nếu|thì|vì|đã|đang|sẽ|nhiều|hơn|từ|làm|đi|về|nói|biết|thấy|giờ|quá|nhé|luôn|vậy|thế|chúng|tôi|chị|ông|bà|phải|muốn|cần|thể|hết|chỉ|đều|đến|vào|lên|xuống|lại|chưa|rồi|đây|đó|nào|gì|đâu|như|mà|hoặc|tại|trước|giữa|trên|dưới|còn|nữa|lắm|thật|cực|kiểu|thứ|cái|chiếc|bài|câu|chữ)(?=$|[\s,.;:!?()'"-])/gi;
   const TRAD_HAN_RE = /[這們國為發經動對麼體臺與會說學時還點開關無問過進後從樣愛夢聽讀寫]/g;
   const SIMP_HAN_RE = /[这们国为发经动对么体台与会说学时还点开关无问过进后从样爱梦听读写]/g;
   const UKR_UNIQUE_RE = /[іїєґІЇЄҐ]/g;
@@ -318,17 +320,15 @@
       return { lang: ukr >= 2 ? "uk" : "ru", confidence: 0.88 };
     }
 
-    // Vietnamese diacritics + common words (catches even short 2-3 word Vietnamese cues!)
+    // Vietnamese diacritics + strictly diacritic words (NEVER triggers on plain English/ASCII!)
     const viChars = count(VI_UNIQUE_RE);
     const viWords = count(VI_WORDS_RE);
-    if (viChars >= 1 && (viChars >= 2 || viWords >= 1 || total <= 14)) {
-      const ratio = viChars / total;
-      if (ratio >= 0.03 || viWords >= 1) {
-        return { lang: "vi", confidence: Math.min(0.98, 0.8 + ratio * 2.2 + viWords * 0.04) };
-      }
+    const ratio = viChars / total;
+    if (viChars >= 2 && (ratio >= 0.045 || (viWords >= 2 && ratio >= 0.025))) {
+      return { lang: "vi", confidence: Math.min(0.98, 0.82 + ratio * 2 + viWords * 0.03) };
     }
-    if (viWords >= 2) {
-      return { lang: "vi", confidence: Math.min(0.95, 0.78 + viWords * 0.05) };
+    if (viChars >= 1 && viWords >= 1 && total <= 18) {
+      return { lang: "vi", confidence: 0.88 };
     }
 
     return { lang: "", confidence: 0 };
@@ -393,18 +393,13 @@
     let videoLang = "";
     let signal = "";
 
-    // If track metadata or audio track ALREADY declares user's native language,
-    // keep it as native unless subtitle text overwhelmingly proves it's a different language (>= 0.92).
-    if (isNative(normSub) && detectedSubConfidence >= 0.65) {
-      videoLang = normSub;
-      signal = "subtitle_text";
-    } else if (isNative(normTrack) && !(normSub && normSub !== "auto" && !isNative(normSub) && detectedSubConfidence >= 0.92)) {
-      videoLang = normTrack;
-      signal = "track_meta";
-    } else if (isNative(normAudio) && !(normSub && normSub !== "auto" && !isNative(normSub) && detectedSubConfidence >= 0.92)) {
-      videoLang = normAudio;
-      signal = "audio_meta";
-    } else if (normSub && normSub !== "auto" && detectedSubConfidence >= 0.65) {
+    // Priority:
+    // 1. Actual subtitle text sample (spread across whole video!) when confidence >= 0.72.
+    //    NEVER let stale audio/caption metadata override clearly foreign subtitle text!
+    // 2. Active track languageCode
+    // 3. Real spoken audio track language
+    // 4. Video title language (only when no subtitle/track/audio language exists yet)
+    if (normSub && normSub !== "auto" && detectedSubConfidence >= 0.72) {
       videoLang = normSub;
       signal = "subtitle_text";
     } else if (normTrack && normTrack !== "auto") {
@@ -413,7 +408,10 @@
     } else if (normAudio && normAudio !== "auto") {
       videoLang = normAudio;
       signal = "audio_meta";
-    } else if (normTitle && normTitle !== "auto" && titleConfidence >= 0.78) {
+    } else if (normSub && normSub !== "auto" && detectedSubConfidence >= 0.55) {
+      videoLang = normSub;
+      signal = "subtitle_text_low";
+    } else if (normTitle && normTitle !== "auto" && titleConfidence >= 0.82) {
       videoLang = normTitle;
       signal = "title_text";
     }
@@ -427,6 +425,34 @@
       targetLang,
       matchedCountry: userLocale?.countryCode || ""
     };
+  }
+
+  // Pick the best ORIGINAL-language subtitle track on a video (avoids accidentally picking
+  // a translated Vietnamese track on an English/Japanese video and false-triggering auto-skip!)
+  function pickPreferredTrackIndex(tracks, defaultAudioLang, targetLang) {
+    if (!Array.isArray(tracks) || tracks.length === 0) return 0;
+    const normAudio = normalizeLangCode(defaultAudioLang);
+    const normTarget = normalizeLangCode(targetLang);
+
+    // 1. Manual (non-auto) track matching the video's true spoken audio language
+    if (normAudio && normAudio !== "auto") {
+      const manualAudio = tracks.findIndex((t) => !t.isAuto && languagesMatch(t.languageCode, normAudio, { strictChinese: true }));
+      if (manualAudio !== -1) return manualAudio;
+      const autoAudio = tracks.findIndex((t) => languagesMatch(t.languageCode, normAudio, { strictChinese: true }));
+      if (autoAudio !== -1) return autoAudio;
+    }
+
+    // 2. Manual track whose language is NOT the user's target language (original foreign track)
+    if (normTarget && normTarget !== "auto") {
+      const manualForeign = tracks.findIndex((t) => !t.isAuto && !languagesMatch(t.languageCode, normTarget, { strictChinese: true }));
+      if (manualForeign !== -1) return manualForeign;
+      const autoForeign = tracks.findIndex((t) => !languagesMatch(t.languageCode, normTarget, { strictChinese: true }));
+      if (autoForeign !== -1) return autoForeign;
+    }
+
+    // 3. Any manual track, else track 0
+    const anyManual = tracks.findIndex((t) => !t.isAuto);
+    return anyManual !== -1 ? anyManual : 0;
   }
 
   const exported = {
@@ -444,7 +470,8 @@
     sampleSubtitlesEvenly,
     detectLanguageHeuristic,
     resolveUserLocale,
-    evaluateAutoSkip
+    evaluateAutoSkip,
+    pickPreferredTrackIndex
   };
 
   root.DTLang = exported;

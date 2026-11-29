@@ -2475,9 +2475,12 @@
       state.detectedVideoLang = "";
       renderOverlay(null);
 
-      // Pick preferred track: prioritize original/non-auto track
-      const preferredIdx = state.tracks.findIndex((t) => !t.isAuto);
-      state.currentTrackIndex = preferredIdx !== -1 ? preferredIdx : 0;
+      // Wait for user locale before picking the best ORIGINAL track (so we don't accidentally
+      // pick a translated Vietnamese subtitle track on an English/Japanese video!)
+      await localeReadyPromise;
+      const targetLang = getEffectiveTargetLang();
+      const preferredIdx = DTLang.pickPreferredTrackIndex(state.tracks, state.defaultAudioLang, targetLang);
+      state.currentTrackIndex = preferredIdx;
       const chosenTrack = state.tracks[state.currentTrackIndex];
 
       // Evaluate Geo-IP + Native Language Auto-Skip BEFORE activating captions!

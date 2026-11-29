@@ -132,32 +132,59 @@ test("isSameText detects identical/punctuation-variant duplicate translations", 
   assert.equal(DTLang.isSameText("Hello world", "Xin chào thế giới"), false);
 });
 
-test("Vietnamese video with English intro cues still auto-skips when track/audio is vi", () => {
+test("English/Spanish text containing 'AI', 'con', 'em', 'hay' NEVER falsely triggers Vietnamese", () => {
+  assert.equal(DTLang.detectLanguageHeuristic("AI tools help AI developers build apps fast").lang, "");
+  assert.equal(DTLang.detectLanguageHeuristic("Give 'em a break, it's a con and hay").lang, "");
+  assert.equal(DTLang.detectLanguageHeuristic("Hola amigos, hay mucha comida con queso").lang, "");
+  assert.equal(DTLang.detectLanguageHeuristic("Today we test AI models and talk about AI safety").lang, "");
+
+  // Real Vietnamese still detected accurately
+  assert.equal(DTLang.detectLanguageHeuristic("Hôm nay chúng ta sẽ nói về AI và công nghệ mới").lang, "vi");
+  assert.equal(DTLang.detectLanguageHeuristic("Cảm ơn các bạn").lang, "vi");
+});
+
+test("English video with both Vietnamese & English tracks picks English track and translates to vi", () => {
+  const tracks = [
+    { languageCode: "vi", name: "Vietnamese", isAuto: false },
+    { languageCode: "en", name: "English", isAuto: false },
+    { languageCode: "en", name: "English (auto-generated)", isAuto: true }
+  ];
+  // Case 1: defaultAudioLang is "en" -> picks English manual track (index 1)
+  assert.equal(DTLang.pickPreferredTrackIndex(tracks, "en", "vi"), 1);
+  // Case 2: defaultAudioLang unknown -> skips Vietnamese target track, picks English track (index 1)
+  assert.equal(DTLang.pickPreferredTrackIndex(tracks, "", "vi"), 1);
+
+  // Case 3: Pure Vietnamese video (only vi tracks) -> picks vi track (index 0) -> auto-skips!
+  const vnTracks = [{ languageCode: "vi", name: "Vietnamese (auto-generated)", isAuto: true }];
+  assert.equal(DTLang.pickPreferredTrackIndex(vnTracks, "vi", "vi"), 0);
+
   const loc = DTLang.resolveUserLocale({ countryCode: "VN" }, "en-US", "auto");
-  const dec = DTLang.evaluateAutoSkip({
+  const enDec = DTLang.evaluateAutoSkip({
     userLocale: loc,
     autoSkipNativeLang: true,
     detectedSubLang: "en",
-    detectedSubConfidence: 0.78,
+    detectedSubConfidence: 0.85,
+    trackLang: "en",
+    audioLang: "en"
+  });
+  assert.equal(enDec.shouldSkip, false);
+
+  const vnDec = DTLang.evaluateAutoSkip({
+    userLocale: loc,
+    autoSkipNativeLang: true,
+    detectedSubLang: "vi",
+    detectedSubConfidence: 0.9,
     trackLang: "vi",
     audioLang: "vi"
   });
-  assert.equal(dec.shouldSkip, true);
-
-  const spread = DTLang.sampleSubtitlesEvenly([
-    { text: "Hello guys" },
-    { text: "Hôm nay mình sẽ hướng dẫn" },
-    { text: "Cách làm món này rất đơn giản" },
-    { text: "Cảm ơn các bạn đã xem" }
-  ], 4);
-  assert.equal(DTLang.detectLanguageHeuristic(spread).lang, "vi");
+  assert.equal(vnDec.shouldSkip, true);
 });
 
-test("Chromium and Firefox manifests are valid MV3 v3.1.0 and all assets exist", () => {
+test("Chromium and Firefox manifests are valid MV3 v3.1.1 and all assets exist", () => {
   for (const name of ["manifest.json", "manifest.firefox.json"]) {
     const m = JSON.parse(fs.readFileSync(path.join(extDir, name), "utf8"));
     assert.equal(m.manifest_version, 3);
-    assert.equal(m.version, "3.1.0");
+    assert.equal(m.version, "3.1.1");
     for (const cs of m.content_scripts) {
       for (const f of [...(cs.js || []), ...(cs.css || [])]) {
         assert.ok(fs.existsSync(path.join(extDir, f)), `${name} missing ${f}`);

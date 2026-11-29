@@ -100,42 +100,75 @@
     }
   }
 
+  async function fetchTrackJsonFallback(track, videoId) {
+    if (!track?.baseUrl) return;
+    try {
+      const u = new URL(track.baseUrl, window.location.origin);
+      u.searchParams.set("fmt", "json3");
+      const res = await origFetch.call(window, u.toString(), { credentials: "include" });
+      if (!res.ok) return;
+      const text = await res.text();
+      if (text && text.trim().startsWith("{")) {
+        const parsed = JSON.parse(text);
+        if (parsed && Array.isArray(parsed.events) && parsed.events.length > 0) {
+          capturedForVideo = videoId || getYtVideoId();
+          window.postMessage({
+            type: "LT_TIMEDTEXT_DATA",
+            videoId: capturedForVideo,
+            lang: track.languageCode || "",
+            data: parsed
+          }, "*");
+        }
+      }
+    } catch {}
+  }
+
   function triggerPlayerCaptions(track) {
     const player = getYtPlayer();
-    if (!player) return;
-    try {
-      if (typeof player.loadModule === "function") player.loadModule("captions");
-      if (track && typeof player.setOption === "function") {
-        player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
-      }
-    } catch (e) {}
+    const vid = getYtVideoId();
+    if (player) {
+      try {
+        if (typeof player.loadModule === "function") player.loadModule("captions");
+        if (track && typeof player.setOption === "function") {
+          player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
+        }
+      } catch (e) {}
 
+      setTimeout(() => {
+        const ccBtn = player.querySelector?.(".ytp-subtitles-button") || document.querySelector(".ytp-subtitles-button");
+        if (ccBtn && ccBtn.getAttribute("aria-pressed") === "false") {
+          ccBtn.click();
+        } else if (capturedForVideo !== getYtVideoId() && ccBtn) {
+          ccBtn.click();
+          setTimeout(() => ccBtn.click(), 120);
+        }
+      }, 200);
+    }
+
+    // Reliable fallback: if YouTube did not fire /api/timedtext (cached, Shorts, YT Music, or CC button missing),
+    // fetch json3 directly from track.baseUrl inside MAIN world
     setTimeout(() => {
-      const ccBtn = player.querySelector?.(".ytp-subtitles-button") || document.querySelector(".ytp-subtitles-button");
-      if (ccBtn && ccBtn.getAttribute("aria-pressed") === "false") {
-        ccBtn.click();
-      } else if (capturedForVideo !== getYtVideoId() && ccBtn) {
-        ccBtn.click();
-        setTimeout(() => ccBtn.click(), 120);
+      if (capturedForVideo !== vid && vid === getYtVideoId()) {
+        fetchTrackJsonFallback(track, vid);
       }
-    }, 220);
+    }, 950);
   }
 
   function extractDefaultAudioLang(playerResponse, tracks) {
     try {
-      const audioTracks = playerResponse?.captions?.playerCaptionsTracklistRenderer?.audioTracks;
-      if (Array.isArray(audioTracks) && audioTracks.length > 0) {
-        const defIdx = audioTracks[0]?.defaultCaptionTrackIndex;
-        if (typeof defIdx === "number" && tracks[defIdx]?.languageCode) {
-          return tracks[defIdx].languageCode;
-        }
-      }
+      // 1. Real spoken audio track from adaptiveFormats (NEVER defaultCaptionTrackIndex which is user's UI locale!)
       const formats = playerResponse?.streamingData?.adaptiveFormats;
       if (Array.isArray(formats)) {
-        const defaultAudio = formats.find((f) => f?.audioTrack?.audioIsDefault) || formats.find((f) => f?.audioTrack?.id);
+        const defaultAudio =
+          formats.find((f) => f?.audioTrack?.audioIsDefault && f?.audioTrack?.id) ||
+          formats.find((f) => f?.audioTrack?.isAutoDubbed === false && f?.audioTrack?.id) ||
+          formats.find((f) => f?.audioTrack?.id);
         const id = defaultAudio?.audioTrack?.id || "";
         if (id) return id.split(".")[0];
       }
+      // 2. YouTube's auto-generated speech-to-text (ASR) track ALWAYS matches the video's true spoken language
+      const asrTrack = Array.isArray(tracks) ? tracks.find((t) => t.isAuto && t.languageCode) : null;
+      if (asrTrack) return asrTrack.languageCode;
     } catch (e) {}
     return "";
   }

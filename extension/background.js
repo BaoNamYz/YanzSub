@@ -370,7 +370,16 @@ async function translateGooglePost(texts, sl, tl) {
   if (!res.ok) throw new Error(`Google POST HTTP ${res.status}`);
   const data = await res.json();
   if (Array.isArray(data) && data.length === texts.length) {
-    return data.map((item) => (Array.isArray(item) ? String(item[0] || "") : String(item || "")).trim());
+    return data.map((item) => {
+      if (Array.isArray(item)) {
+        const detectedLang = item[1] ? DTLang.normalizeLangCode(String(item[1])) : "";
+        if (normSl === "auto" && detectedLang && DTLang.languagesMatch(detectedLang, normTl, { strictChinese: true })) {
+          return "";
+        }
+        return String(item[0] || "").trim();
+      }
+      return String(item || "").trim();
+    });
   }
   throw new Error("Google POST mismatch");
 }
@@ -390,6 +399,11 @@ function splitMarkerResult(translatedFull, expectedLen) {
 }
 
 async function translateGoogleBatch(texts, sl, tl) {
+  // Always try clients5.google.com POST first (works cleanly for 1 OR N items and avoids gtx 429 limits!)
+  try {
+    return await translateGooglePost(texts, sl, tl);
+  } catch {}
+
   if (texts.length === 1) {
     try {
       const d = await translateGoogleSingle(texts[0], sl, tl, false);
@@ -401,10 +415,6 @@ async function translateGoogleBatch(texts, sl, tl) {
       throw err;
     }
   }
-
-  try {
-    return await translateGooglePost(texts, sl, tl);
-  } catch {}
 
   try {
     const joined = texts.map((t, idx) => (idx === 0 ? t : `\n[[${idx}]]\n${t}`).replace(/\r/g, "")).join("");
@@ -1370,10 +1380,8 @@ api.runtime.onMessage.addListener((request, sender, sendResponse) => {
           }
         } catch {
           try {
-            const simple = await translateGoogleSingle(request.text, sl, tl, false);
-            if (Array.isArray(simple?.[0])) {
-              mainTranslation = simple[0].map((item) => (Array.isArray(item) && item[0]) ? item[0] : "").join("").trim();
-            }
+            const postRes = await translateGooglePost([request.text], sl, tl);
+            mainTranslation = postRes[0] || "";
           } catch {
             const bingRes = await translateBingBatch([request.text], sl, tl);
             mainTranslation = bingRes[0] || "";
