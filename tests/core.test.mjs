@@ -180,15 +180,113 @@ test("English video with both Vietnamese & English tracks picks English track an
   assert.equal(vnDec.shouldSkip, true);
 });
 
-test("Chromium and Firefox manifests are valid MV3 v3.1.1 and all assets exist", () => {
+test("Chromium and Firefox manifests are valid MV3 v3.1.2 and all assets exist", () => {
   for (const name of ["manifest.json", "manifest.firefox.json"]) {
     const m = JSON.parse(fs.readFileSync(path.join(extDir, name), "utf8"));
     assert.equal(m.manifest_version, 3);
-    assert.equal(m.version, "3.1.1");
+    assert.equal(m.version, "3.1.2");
     for (const cs of m.content_scripts) {
       for (const f of [...(cs.js || []), ...(cs.css || [])]) {
         assert.ok(fs.existsSync(path.join(extDir, f)), `${name} missing ${f}`);
       }
     }
   }
+});
+
+test("end-to-end background.js translates English to Vietnamese & skips Vietnamese lines on VN IP", async () => {
+  const vm = await import("node:vm");
+  const bgCode = fs.readFileSync(path.join(extDir, "background.js"), "utf8");
+  let msgHandler = null;
+  const storageData = { dtGeoProfile: { countryCode: "VN", countryName: "Vietnam", fetchedAt: Date.now() } };
+  const fakeChrome = {
+    i18n: {
+      getUILanguage: () => "en-US",
+      detectLanguage: (txt, cb) => {
+        const isVi = /[ăâđêôơưàáảãạ]/i.test(txt);
+        cb({ isReliable: true, languages: [{ language: isVi ? "vi" : "en", percentage: 95 }] });
+      }
+    },
+    storage: {
+      local: {
+        get: (k, cb) => cb(storageData),
+        set: (o, cb) => { Object.assign(storageData, o); if (cb) cb(); }
+      }
+    },
+    runtime: {
+      onMessage: { addListener: (fn) => { msgHandler = fn; } }
+    }
+  };
+
+  let fetchCalls = 0;
+  const fakeFetch = async (url, opts) => {
+    fetchCalls++;
+    if (String(url).includes("clients5.google.com/translate_a/t")) {
+      const params = new URLSearchParams(opts.body);
+      const qs = params.getAll("q");
+      return {
+        ok: true,
+        status: 200,
+        json: async () => qs.map((q) => `Dịch: ${q}`)
+      };
+    }
+    throw new Error(`Unexpected URL ${url}`);
+  };
+
+  const sandbox = {
+    chrome: fakeChrome,
+    DTLang,
+    globalThis: null,
+    navigator: { language: "en-US" },
+    fetch: fakeFetch,
+    URL,
+    URLSearchParams,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    atob,
+    btoa,
+    TextDecoder,
+    Uint8Array,
+    FormData,
+    Blob,
+    console
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  vm.runInNewContext(bgCode, sandbox);
+  assert.ok(typeof msgHandler === "function");
+
+  const callBg = (req) => new Promise((resolve) => msgHandler(req, {}, resolve));
+
+  // 1. Geo profile resolves VN -> vi even on English Chrome
+  const geo = await callBg({ type: "GET_GEO_PROFILE", targetLang: "auto" });
+  assert.equal(geo.success, true);
+  assert.equal(geo.resolved.effectiveTargetLang, "vi");
+
+  // 2. English batch MUST translate to vi cleanly via clients5.google.com
+  const enRes = await callBg({
+    type: "TRANSLATE_BATCH",
+    texts: [">>> Hello everyone, welcome back!", "Today we talk about AI and coding ///"],
+    sourceLang: "en",
+    targetLang: "vi",
+    settings: { provider: "google" }
+  });
+  assert.equal(enRes.success, true);
+  assert.equal(enRes.translations.length, 2);
+  assert.equal(enRes.translations[0], "Dịch: Hello everyone, welcome back!");
+  assert.equal(enRes.translations[1], "Dịch: Today we talk about AI and coding");
+  assert.equal(fetchCalls, 1);
+
+  // 3. Pure Vietnamese lines MUST NOT be sent to translator (returns "")
+  const prevCalls = fetchCalls;
+  const viRes = await callBg({
+    type: "TRANSLATE_BATCH",
+    texts: ["Xin chào các bạn hôm nay trời rất đẹp"],
+    sourceLang: "auto",
+    targetLang: "vi",
+    settings: { provider: "google" }
+  });
+  assert.equal(viRes.success, true);
+  assert.deepEqual(Array.from(viRes.translations), [""]);
+  assert.equal(fetchCalls, prevCalls);
 });

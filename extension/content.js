@@ -2457,31 +2457,54 @@
     if (event.source !== window) return;
 
     if (IS_YT && event.data?.type === "LT_CAPTIONS_DATA") {
-      stopAiAsr();
-      cancelActiveTranslation();
+      const incomingVid = event.data.videoId || "";
+      const isSameVideoWithSubs = Boolean(incomingVid && incomingVid === state.currentVideoId && state.subtitles.length > 0);
+
       ensureOverlayUI();
-      state.isLrclibActive = false;
-      state.lyricsCandidates = [];
-      state.activeLyricsCandidateId = "";
-      state.lrcOffsetMs = 0;
-      state.currentVideoId = event.data.videoId;
-      state.currentVideoTitle = event.data.videoTitle || "";
-      state.currentChannel = event.data.channelName || "";
+      state.currentVideoId = incomingVid;
+      state.currentVideoTitle = event.data.videoTitle || state.currentVideoTitle || "";
+      state.currentChannel = event.data.channelName || state.currentChannel || "";
       state.defaultAudioLang = event.data.defaultAudioLang || "";
       state.tracks = event.data.tracks || [];
-      state.subtitles = [];
-      state.rawJson3 = null;
-      state.activeIndex = -1;
-      state.detectedVideoLang = "";
-      renderOverlay(null);
 
-      // Wait for user locale before picking the best ORIGINAL track (so we don't accidentally
-      // pick a translated Vietnamese subtitle track on an English/Japanese video!)
       await localeReadyPromise;
       const targetLang = getEffectiveTargetLang();
       const preferredIdx = DTLang.pickPreferredTrackIndex(state.tracks, state.defaultAudioLang, targetLang);
       state.currentTrackIndex = preferredIdx;
       const chosenTrack = state.tracks[state.currentTrackIndex];
+
+      // If timedtext for this EXACT video & matching preferred track already arrived & wasn't auto-skipped, keep it!
+      const alreadyHasRightSubs = Boolean(
+        isSameVideoWithSubs &&
+        !state.autoSkipped &&
+        (!chosenTrack?.languageCode || state.currentLang === "auto" || DTLang.languagesMatch(state.currentLang, chosenTrack.languageCode))
+      );
+      if (alreadyHasRightSubs) {
+        notifyPopup({
+          type: "LT_POPUP_FULL_REFRESH",
+          tracks: state.tracks,
+          currentTrackIndex: state.currentTrackIndex,
+          subtitles: state.subtitles,
+          activeIndex: state.activeIndex,
+          autoSkipped: state.autoSkipped,
+          autoSkipReason: state.autoSkipReason,
+          detectedVideoLang: state.detectedVideoLang,
+          userLocale: state.userLocale
+        });
+        return;
+      }
+
+      stopAiAsr();
+      cancelActiveTranslation();
+      state.isLrclibActive = false;
+      state.lyricsCandidates = [];
+      state.activeLyricsCandidateId = "";
+      state.lrcOffsetMs = 0;
+      state.subtitles = [];
+      state.rawJson3 = null;
+      state.activeIndex = -1;
+      state.detectedVideoLang = "";
+      renderOverlay(null);
 
       // Evaluate Geo-IP + Native Language Auto-Skip BEFORE activating captions!
       const dec = await evaluateAndApplyAutoSkip({
@@ -2490,10 +2513,13 @@
         title: state.currentVideoTitle
       });
 
+      // Re-check: if video navigated away or timedtext already landed during await, don't clobber
+      if (state.currentVideoId !== incomingVid) return;
+
       if (!dec.shouldSkip) {
         if (state.tracks.length === 0) {
           setStatus("Video không có phụ đề (bấm 🎵 Lời nhạc, 🎙 AI Sub hoặc 📂 .SRT).", false);
-        } else if (state.enabled) {
+        } else if (state.enabled && state.subtitles.length === 0) {
           setStatus("Đang tải phụ đề từ YouTube...", false);
           window.postMessage({ type: "LT_ACTIVATE_DEFAULT_TRACK", track: chosenTrack }, "*");
         }
@@ -2504,7 +2530,7 @@
         tracks: state.tracks,
         currentTrackIndex: state.currentTrackIndex,
         subtitles: state.subtitles,
-        activeIndex: -1,
+        activeIndex: state.activeIndex,
         autoSkipped: state.autoSkipped,
         autoSkipReason: state.autoSkipReason,
         detectedVideoLang: state.detectedVideoLang,
@@ -2513,7 +2539,15 @@
     }
 
     if (IS_YT && event.data?.type === "LT_TIMEDTEXT_DATA") {
-      if (event.data.videoId && state.currentVideoId && event.data.videoId !== state.currentVideoId) return;
+      const incomingVid = event.data.videoId || getVideoMusicMeta().videoId || "";
+      if (incomingVid && state.currentVideoId && incomingVid !== state.currentVideoId) return;
+      if (incomingVid && !state.currentVideoId) state.currentVideoId = incomingVid;
+
+      // Avoid restarting translation if identical track payload is replayed for same video
+      if (state.rawJson3 === event.data.data && state.subtitles.length > 0 && (state.isTranslating || state.subtitles.some((s) => s.trans))) {
+        return;
+      }
+
       stopAiAsr();
       cancelActiveTranslation();
       ensureOverlayUI();
@@ -2525,7 +2559,6 @@
       state.pausedAtIndex = -1;
 
       if (state.subtitles.length > 0) {
-        // Sample evenly across entire video so English/music intro never fools whole-video detection!
         const sample = DTLang.sampleSubtitlesEvenly(state.subtitles, 24);
         const dec = await evaluateAndApplyAutoSkip({
           subSampleText: sample,
@@ -2533,6 +2566,8 @@
           audioLang: state.defaultAudioLang,
           title: state.currentVideoTitle
         });
+
+        if (incomingVid && state.currentVideoId && state.currentVideoId !== incomingVid) return;
 
         state.currentLang = dec.videoLang && dec.videoLang !== "auto"
           ? dec.videoLang
@@ -2586,7 +2621,20 @@
       }
     }, 1000);
 
+    // Ensure initial page load connects even if injected.js fired before content.js listener attached
+    setTimeout(() => {
+      if (isWatchPage() && !state.currentVideoId && state.tracks.length === 0 && state.subtitles.length === 0) {
+        ensureOverlayUI();
+        window.postMessage({ type: "LT_REQUEST_CAPTIONS" }, "*");
+      }
+    }, 900);
+
     window.addEventListener("yt-navigate-finish", () => {
+      const nextVid = getVideoMusicMeta().videoId;
+      if (nextVid && nextVid === state.currentVideoId && state.subtitles.length > 0) {
+        ensureOverlayUI();
+        return;
+      }
       stopAiAsr();
       cancelActiveTranslation();
       stopSyncTimer();
@@ -2597,7 +2645,13 @@
       state.lrcOffsetMs = 0;
       state.videoEl = null;
       if (isWatchPage()) {
-        setTimeout(() => { ensureOverlayUI(); window.postMessage({ type: "LT_REQUEST_CAPTIONS" }, "*"); }, 550);
+        setTimeout(() => {
+          ensureOverlayUI();
+          const curVid = getVideoMusicMeta().videoId;
+          if (!state.currentVideoId || state.currentVideoId !== curVid || (state.tracks.length === 0 && state.subtitles.length === 0)) {
+            window.postMessage({ type: "LT_REQUEST_CAPTIONS" }, "*");
+          }
+        }, 650);
       } else {
         if (overlayEl) overlayEl.style.display = "none";
         if (belowDockEl) belowDockEl.style.display = "none";

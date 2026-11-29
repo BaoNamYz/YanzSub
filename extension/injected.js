@@ -7,8 +7,10 @@
 
   let lastVideoId = null;
   let capturedForVideo = null;
-  let pendingAutoTrigger = false;
+  let cachedTimedText = null; // { videoId, lang, data }
+  let lastHref = location.href;
   const capturedBiliUrls = new Set();
+  const retriedTlangUrls = new Set();
 
   function isSubRequest(url) {
     if (typeof url !== "string") return false;
@@ -27,12 +29,58 @@
     return origOpen.apply(this, arguments);
   };
 
+  function parseTimedTextPayload(rawText) {
+    const t = String(rawText || "").trim();
+    if (!t) return null;
+    if (t.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(t);
+        if (parsed && Array.isArray(parsed.events)) return parsed;
+      } catch {}
+      return null;
+    }
+    // Support YouTube XML timedtext (<timedtext> / <transcript>) as fallback
+    if (t.startsWith("<")) {
+      try {
+        const doc = new DOMParser().parseFromString(t, "text/xml");
+        const events = [];
+        const pNodes = doc.querySelectorAll("p[t]");
+        if (pNodes.length > 0) {
+          pNodes.forEach((p) => {
+            const tStartMs = parseInt(p.getAttribute("t") || "0", 10);
+            const dDurationMs = parseInt(p.getAttribute("d") || "3500", 10);
+            const sNodes = p.querySelectorAll("s");
+            const segs = sNodes.length > 0
+              ? Array.from(sNodes).map((s) => ({
+                  utf8: s.textContent || "",
+                  tOffsetMs: parseInt(s.getAttribute("t") || "0", 10)
+                }))
+              : [{ utf8: p.textContent || "" }];
+            if (segs.some((x) => x.utf8.trim())) events.push({ tStartMs, dDurationMs, segs });
+          });
+        } else {
+          doc.querySelectorAll("text[start]").forEach((node) => {
+            const tStartMs = Math.round(parseFloat(node.getAttribute("start") || "0") * 1000);
+            const dDurationMs = Math.round(parseFloat(node.getAttribute("dur") || "3.5") * 1000);
+            const txt = node.textContent || "";
+            if (txt.trim()) events.push({ tStartMs, dDurationMs, segs: [{ utf8: txt }] });
+          });
+        }
+        return events.length > 0 ? { events } : null;
+      } catch {}
+    }
+    return null;
+  }
+
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function () {
     if (this._ltIsSub) {
       this.addEventListener("load", function () {
         try {
-          if (this.responseText && this.responseText.trim().startsWith("{")) {
+          if (IS_YT) {
+            const data = parseTimedTextPayload(this.responseText);
+            if (data) handleCapturedJson(this._ltUrl, data);
+          } else if (this.responseText && this.responseText.trim().startsWith("{")) {
             handleCapturedJson(this._ltUrl, JSON.parse(this.responseText));
           }
         } catch (e) {}
@@ -50,7 +98,10 @@
     return origFetch.apply(this, args).then(async (response) => {
       try {
         const text = await response.clone().text();
-        if (text && text.trim().startsWith("{")) {
+        if (IS_YT) {
+          const data = parseTimedTextPayload(text);
+          if (data) handleCapturedJson(url, data);
+        } else if (text && text.trim().startsWith("{")) {
           handleCapturedJson(url, JSON.parse(text));
         }
       } catch (e) {}
@@ -80,6 +131,31 @@
     return document.getElementById("movie_player");
   }
 
+  function emitTimedText(vid, lang, data) {
+    if (!vid || !data || !Array.isArray(data.events) || data.events.length === 0) return;
+    capturedForVideo = vid;
+    cachedTimedText = { videoId: vid, lang: lang || "", data };
+    window.postMessage({ type: "LT_TIMEDTEXT_DATA", videoId: vid, lang: lang || "", data }, "*");
+  }
+
+  async function refetchWithoutTlang(rawUrl, vid, lang) {
+    try {
+      const u = new URL(rawUrl, window.location.origin);
+      u.searchParams.delete("tlang");
+      u.searchParams.set("fmt", "json3");
+      const cleanUrl = u.toString();
+      if (retriedTlangUrls.has(cleanUrl)) return;
+      retriedTlangUrls.add(cleanUrl);
+      if (retriedTlangUrls.size > 40) retriedTlangUrls.clear();
+      const res = await origFetch.call(window, cleanUrl, { credentials: "include" });
+      if (!res.ok) return;
+      const text = await res.text();
+      if (text && text.trim().startsWith("{")) {
+        emitTimedText(vid, lang, JSON.parse(text));
+      }
+    } catch {}
+  }
+
   function handleCapturedJson(url, data) {
     if (IS_YT) {
       try {
@@ -87,10 +163,12 @@
         const vid = u.searchParams.get("v") || getYtVideoId();
         const lang = u.searchParams.get("lang") || "";
         const tlang = u.searchParams.get("tlang") || "";
-        if (!tlang) {
-          capturedForVideo = vid;
-          window.postMessage({ type: "LT_TIMEDTEXT_DATA", videoId: vid, lang, data }, "*");
+        if (tlang) {
+          // User had YouTube auto-translate enabled; re-fetch same signed URL (preserving &pot=) without tlang!
+          refetchWithoutTlang(url, vid, lang);
+          return;
         }
+        emitTimedText(vid, lang, data);
       } catch (e) {}
     } else if (IS_BILI) {
       if (data && Array.isArray(data.body) && data.body.length > 0) {
@@ -110,22 +188,30 @@
       const text = await res.text();
       if (text && text.trim().startsWith("{")) {
         const parsed = JSON.parse(text);
-        if (parsed && Array.isArray(parsed.events) && parsed.events.length > 0) {
-          capturedForVideo = videoId || getYtVideoId();
-          window.postMessage({
-            type: "LT_TIMEDTEXT_DATA",
-            videoId: capturedForVideo,
-            lang: track.languageCode || "",
-            data: parsed
-          }, "*");
-        }
+        emitTimedText(videoId || getYtVideoId(), track.languageCode || "", parsed);
       }
     } catch {}
   }
 
-  function triggerPlayerCaptions(track) {
+  function langBase(code) {
+    return String(code || "").toLowerCase().replace(/_/g, "-").split("-")[0];
+  }
+
+  function triggerPlayerCaptions(track, forceRefetch = false) {
     const player = getYtPlayer();
     const vid = getYtVideoId();
+
+    // Instant replay if we ALREADY captured matching timedtext for this exact video (prevents deadlock!)
+    if (
+      !forceRefetch &&
+      cachedTimedText &&
+      cachedTimedText.videoId === vid &&
+      (!track?.languageCode || !cachedTimedText.lang || langBase(cachedTimedText.lang) === langBase(track.languageCode))
+    ) {
+      emitTimedText(cachedTimedText.videoId, cachedTimedText.lang, cachedTimedText.data);
+      return;
+    }
+
     if (player) {
       try {
         if (typeof player.loadModule === "function") player.loadModule("captions");
@@ -135,28 +221,60 @@
       } catch (e) {}
 
       setTimeout(() => {
-        const ccBtn = player.querySelector?.(".ytp-subtitles-button") || document.querySelector(".ytp-subtitles-button");
-        if (ccBtn && ccBtn.getAttribute("aria-pressed") === "false") {
-          ccBtn.click();
-        } else if (capturedForVideo !== getYtVideoId() && ccBtn) {
-          ccBtn.click();
-          setTimeout(() => ccBtn.click(), 120);
+        if (vid !== getYtVideoId()) return;
+        const alreadyHaveRightTrack =
+          !forceRefetch &&
+          cachedTimedText &&
+          cachedTimedText.videoId === vid &&
+          (!track?.languageCode || langBase(cachedTimedText.lang) === langBase(track.languageCode));
+        if (alreadyHaveRightTrack) {
+          emitTimedText(cachedTimedText.videoId, cachedTimedText.lang, cachedTimedText.data);
+          return;
         }
-      }, 200);
+        const ccBtn = player.querySelector?.(".ytp-subtitles-button") || document.querySelector(".ytp-subtitles-button");
+        if (!ccBtn) return;
+        const pressed = ccBtn.getAttribute("aria-pressed");
+        if (pressed === "false") {
+          ccBtn.click();
+          // Re-assert desired original track once YouTube finishes loading the captions module
+          setTimeout(() => {
+            try {
+              if (track && typeof player.setOption === "function") {
+                player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
+              }
+            } catch {}
+          }, 260);
+        } else if (pressed === "true") {
+          ccBtn.click();
+          setTimeout(() => {
+            if (ccBtn.getAttribute("aria-pressed") === "false") ccBtn.click();
+            setTimeout(() => {
+              try {
+                if (track && typeof player.setOption === "function") {
+                  player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
+                }
+              } catch {}
+            }, 180);
+          }, 180);
+        }
+      }, 180);
     }
 
-    // Reliable fallback: if YouTube did not fire /api/timedtext (cached, Shorts, YT Music, or CC button missing),
-    // fetch json3 directly from track.baseUrl inside MAIN world
+    // Fallback: direct baseUrl json3 fetch if player didn't emit /api/timedtext
     setTimeout(() => {
-      if (capturedForVideo !== vid && vid === getYtVideoId()) {
+      if (vid !== getYtVideoId()) return;
+      const gotIt =
+        cachedTimedText &&
+        cachedTimedText.videoId === vid &&
+        (!track?.languageCode || !cachedTimedText.lang || langBase(cachedTimedText.lang) === langBase(track.languageCode));
+      if (!gotIt) {
         fetchTrackJsonFallback(track, vid);
       }
-    }, 950);
+    }, 1050);
   }
 
   function extractDefaultAudioLang(playerResponse, tracks) {
     try {
-      // 1. Real spoken audio track from adaptiveFormats (NEVER defaultCaptionTrackIndex which is user's UI locale!)
       const formats = playerResponse?.streamingData?.adaptiveFormats;
       if (Array.isArray(formats)) {
         const defaultAudio =
@@ -166,7 +284,6 @@
         const id = defaultAudio?.audioTrack?.id || "";
         if (id) return id.split(".")[0];
       }
-      // 2. YouTube's auto-generated speech-to-text (ASR) track ALWAYS matches the video's true spoken language
       const asrTrack = Array.isArray(tracks) ? tracks.find((t) => t.isAuto && t.languageCode) : null;
       if (asrTrack) return asrTrack.languageCode;
     } catch (e) {}
@@ -195,9 +312,14 @@
     }
     if (!force && currentVideoId === lastVideoId) return;
 
+    const isNewVideo = currentVideoId !== lastVideoId;
     lastVideoId = currentVideoId;
-    capturedForVideo = null;
-    pendingAutoTrigger = false;
+    if (isNewVideo) {
+      capturedForVideo = null;
+      if (cachedTimedText && cachedTimedText.videoId !== currentVideoId) {
+        cachedTimedText = null;
+      }
+    }
 
     const rawTracks = playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
     const mappedTracks = rawTracks.map((t) => ({
@@ -213,7 +335,6 @@
     const channelName = playerResponse?.videoDetails?.author || "";
     const durationSec = Number(playerResponse?.videoDetails?.lengthSeconds || 0);
 
-    // Send metadata FIRST; content.js decides (based on Geo-IP + auto-skip) whether to activate captions
     window.postMessage({
       type: "LT_CAPTIONS_DATA",
       videoId: currentVideoId,
@@ -240,19 +361,23 @@
   }
 
   if (IS_YT) {
-    let lastHref = location.href;
+    let navTimer = null;
     const onNav = () => {
+      lastHref = location.href; // Keep in sync so setInterval NEVER double-fires!
+      const vid = getYtVideoId();
+      if (vid && vid === lastVideoId) return;
       lastVideoId = null;
       capturedForVideo = null;
-      setTimeout(() => extractYtCaptions(true), 350);
+      cachedTimedText = null;
+      if (navTimer) clearTimeout(navTimer);
+      navTimer = setTimeout(() => extractYtCaptions(true), 350);
     };
 
     window.addEventListener("yt-navigate-finish", onNav);
 
-    // Shorts & YouTube Music SPA URL changes may not always fire yt-navigate-finish
+    // Fallback for Shorts & YouTube Music SPA transitions
     setInterval(() => {
       if (location.href !== lastHref) {
-        lastHref = location.href;
         onNav();
       } else if (IS_YT_MUSIC) {
         const vid = getYtVideoId();
@@ -266,12 +391,12 @@
         extractYtCaptions(true);
       } else if (event.data?.type === "LT_SELECT_TRACK") {
         capturedForVideo = null;
-        triggerPlayerCaptions(event.data.track);
+        cachedTimedText = null;
+        triggerPlayerCaptions(event.data.track, true);
       } else if (event.data?.type === "LT_ACTIVATE_DEFAULT_TRACK") {
         const track = event.data.track;
         if (track) {
-          pendingAutoTrigger = true;
-          triggerPlayerCaptions(track);
+          triggerPlayerCaptions(track, false);
         }
       }
     });
