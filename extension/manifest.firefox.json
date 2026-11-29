@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DuazTube Pro — Smart Dual Subtitles & AI Translator",
   "short_name": "DuazTube Pro",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "description": "Smart geo-aware dual subtitles, 60+ language AI translation, persistent cache, and unobtrusive cinema overlay for YouTube, YouTube Music, Shorts, and Bilibili.",
   "browser_specific_settings": {
     "gecko": {

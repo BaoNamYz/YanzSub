@@ -8,9 +8,12 @@
   let lastVideoId = null;
   let capturedForVideo = null;
   let cachedTimedText = null; // { videoId, lang, data }
+  let desiredTrack = null;    // { videoId, languageCode, vssId, baseUrl, setAt }
+  let timedTextBlockedForVideo = null;
   let lastHref = location.href;
   const capturedBiliUrls = new Set();
   const retriedTlangUrls = new Set();
+  const reassertedWrongLangKeys = new Set();
 
   function isSubRequest(url) {
     if (typeof url !== "string") return false;
@@ -72,16 +75,55 @@
     return null;
   }
 
+  function extractVidFromUrl(url) {
+    try {
+      const u = new URL(url, window.location.origin);
+      return u.searchParams.get("v") || getYtVideoId();
+    } catch {
+      return getYtVideoId();
+    }
+  }
+
+  function emitTimedTextError(vid, status) {
+    const targetVid = vid || getYtVideoId();
+    if (!targetVid) return;
+    if (status === 429) timedTextBlockedForVideo = targetVid;
+    window.postMessage({ type: "LT_TIMEDTEXT_ERROR", videoId: targetVid, status }, "*");
+  }
+
+  function handleXhrTextBody(url, rawText) {
+    if (IS_YT) {
+      const data = parseTimedTextPayload(rawText);
+      if (data) handleCapturedJson(url, data);
+    } else if (rawText && rawText.trim().startsWith("{")) {
+      try {
+        handleCapturedJson(url, JSON.parse(rawText));
+      } catch {}
+    }
+  }
+
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function () {
     if (this._ltIsSub) {
       this.addEventListener("load", function () {
         try {
-          if (IS_YT) {
-            const data = parseTimedTextPayload(this.responseText);
-            if (data) handleCapturedJson(this._ltUrl, data);
-          } else if (this.responseText && this.responseText.trim().startsWith("{")) {
-            handleCapturedJson(this._ltUrl, JSON.parse(this.responseText));
+          if (IS_YT && this.status >= 400) {
+            emitTimedTextError(extractVidFromUrl(this._ltUrl), this.status);
+            return;
+          }
+          const rt = this.responseType || "";
+          if (rt === "" || rt === "text") {
+            handleXhrTextBody(this._ltUrl, this.responseText);
+          } else if (rt === "json") {
+            if (this.response && typeof this.response === "object") {
+              handleCapturedJson(this._ltUrl, this.response);
+            }
+          } else if (rt === "arraybuffer" && this.response instanceof ArrayBuffer) {
+            const text = new TextDecoder("utf-8").decode(this.response);
+            handleXhrTextBody(this._ltUrl, text);
+          } else if (rt === "blob" && this.response && typeof this.response.text === "function") {
+            const reqUrl = this._ltUrl;
+            this.response.text().then((txt) => handleXhrTextBody(reqUrl, txt)).catch(() => {});
           }
         } catch (e) {}
       });
@@ -97,13 +139,12 @@
     }
     return origFetch.apply(this, args).then(async (response) => {
       try {
-        const text = await response.clone().text();
-        if (IS_YT) {
-          const data = parseTimedTextPayload(text);
-          if (data) handleCapturedJson(url, data);
-        } else if (text && text.trim().startsWith("{")) {
-          handleCapturedJson(url, JSON.parse(text));
+        if (IS_YT && !response.ok) {
+          emitTimedTextError(extractVidFromUrl(url), response.status);
+          return response;
         }
+        const text = await response.clone().text();
+        handleXhrTextBody(url, text);
       } catch (e) {}
       return response;
     });
@@ -134,8 +175,27 @@
   function emitTimedText(vid, lang, data) {
     if (!vid || !data || !Array.isArray(data.events) || data.events.length === 0) return;
     capturedForVideo = vid;
+    if (timedTextBlockedForVideo === vid) timedTextBlockedForVideo = null;
     cachedTimedText = { videoId: vid, lang: lang || "", data };
     window.postMessage({ type: "LT_TIMEDTEXT_DATA", videoId: vid, lang: lang || "", data }, "*");
+  }
+
+  function applyTrackToPlayer(player, track) {
+    if (!player || !track || typeof player.setOption !== "function") return;
+    try {
+      let targetObj = { languageCode: track.languageCode, vssId: track.vssId };
+      if (typeof player.getOption === "function") {
+        const list = player.getOption("captions", "tracklist");
+        if (Array.isArray(list) && list.length > 0) {
+          const exact =
+            list.find((t) => track.vssId && (t.vss_id === track.vssId || t.vssId === track.vssId)) ||
+            list.find((t) => track.languageCode && langBase(t.languageCode) === langBase(track.languageCode) && !t.kind) ||
+            list.find((t) => track.languageCode && langBase(t.languageCode) === langBase(track.languageCode));
+          if (exact) targetObj = exact;
+        }
+      }
+      player.setOption("captions", "track", targetObj);
+    } catch {}
   }
 
   async function refetchWithoutTlang(rawUrl, vid, lang) {
@@ -148,11 +208,13 @@
       retriedTlangUrls.add(cleanUrl);
       if (retriedTlangUrls.size > 40) retriedTlangUrls.clear();
       const res = await origFetch.call(window, cleanUrl, { credentials: "include" });
-      if (!res.ok) return;
-      const text = await res.text();
-      if (text && text.trim().startsWith("{")) {
-        emitTimedText(vid, lang, JSON.parse(text));
+      if (!res.ok) {
+        emitTimedTextError(vid, res.status);
+        return;
       }
+      const text = await res.text();
+      const parsed = parseTimedTextPayload(text);
+      if (parsed) emitTimedText(vid, lang, parsed);
     } catch {}
   }
 
@@ -168,6 +230,26 @@
           refetchWithoutTlang(url, vid, lang);
           return;
         }
+
+        // Guard against YouTube's locale-default track (e.g. lang=vi in Vietnam) arriving first
+        // while we are activating the video's original foreign track (e.g. lang=en).
+        const activeDesired =
+          desiredTrack &&
+          desiredTrack.videoId === vid &&
+          desiredTrack.languageCode &&
+          Date.now() - desiredTrack.setAt < 5000
+            ? desiredTrack
+            : null;
+        if (activeDesired && lang && langBase(lang) !== langBase(activeDesired.languageCode)) {
+          const reKey = `${vid}:${activeDesired.languageCode}:${lang}`;
+          if (!reassertedWrongLangKeys.has(reKey)) {
+            reassertedWrongLangKeys.add(reKey);
+            if (reassertedWrongLangKeys.size > 40) reassertedWrongLangKeys.clear();
+            applyTrackToPlayer(getYtPlayer(), activeDesired);
+          }
+          return;
+        }
+
         emitTimedText(vid, lang, data);
       } catch (e) {}
     } else if (IS_BILI) {
@@ -180,15 +262,20 @@
 
   async function fetchTrackJsonFallback(track, videoId) {
     if (!track?.baseUrl) return;
+    const vid = videoId || getYtVideoId();
+    if (timedTextBlockedForVideo && timedTextBlockedForVideo === vid) return;
     try {
       const u = new URL(track.baseUrl, window.location.origin);
       u.searchParams.set("fmt", "json3");
       const res = await origFetch.call(window, u.toString(), { credentials: "include" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        emitTimedTextError(vid, res.status);
+        return;
+      }
       const text = await res.text();
-      if (text && text.trim().startsWith("{")) {
-        const parsed = JSON.parse(text);
-        emitTimedText(videoId || getYtVideoId(), track.languageCode || "", parsed);
+      const parsed = parseTimedTextPayload(text);
+      if (parsed) {
+        emitTimedText(vid, track.languageCode || "", parsed);
       }
     } catch {}
   }
@@ -200,6 +287,21 @@
   function triggerPlayerCaptions(track, forceRefetch = false) {
     const player = getYtPlayer();
     const vid = getYtVideoId();
+
+    desiredTrack = track
+      ? {
+          videoId: vid,
+          languageCode: track.languageCode || "",
+          vssId: track.vssId || "",
+          baseUrl: track.baseUrl || "",
+          setAt: Date.now()
+        }
+      : null;
+
+    if (!forceRefetch && timedTextBlockedForVideo === vid) {
+      emitTimedTextError(vid, 429);
+      return;
+    }
 
     // Instant replay if we ALREADY captured matching timedtext for this exact video (prevents deadlock!)
     if (
@@ -215,13 +317,12 @@
     if (player) {
       try {
         if (typeof player.loadModule === "function") player.loadModule("captions");
-        if (track && typeof player.setOption === "function") {
-          player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
-        }
+        applyTrackToPlayer(player, track);
       } catch (e) {}
 
       setTimeout(() => {
         if (vid !== getYtVideoId()) return;
+        if (!forceRefetch && timedTextBlockedForVideo === vid) return;
         const alreadyHaveRightTrack =
           !forceRefetch &&
           cachedTimedText &&
@@ -238,31 +339,27 @@
           ccBtn.click();
           // Re-assert desired original track once YouTube finishes loading the captions module
           setTimeout(() => {
-            try {
-              if (track && typeof player.setOption === "function") {
-                player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
-              }
-            } catch {}
+            if (vid !== getYtVideoId()) return;
+            applyTrackToPlayer(player, track);
           }, 260);
         } else if (pressed === "true") {
           ccBtn.click();
           setTimeout(() => {
+            if (vid !== getYtVideoId()) return;
             if (ccBtn.getAttribute("aria-pressed") === "false") ccBtn.click();
             setTimeout(() => {
-              try {
-                if (track && typeof player.setOption === "function") {
-                  player.setOption("captions", "track", { languageCode: track.languageCode, vssId: track.vssId });
-                }
-              } catch {}
+              if (vid !== getYtVideoId()) return;
+              applyTrackToPlayer(player, track);
             }, 180);
           }, 180);
         }
       }, 180);
     }
 
-    // Fallback: direct baseUrl json3 fetch if player didn't emit /api/timedtext
+    // Fallback: direct baseUrl json3 fetch if player didn't emit /api/timedtext (skipped if already 429'd!)
     setTimeout(() => {
       if (vid !== getYtVideoId()) return;
+      if (timedTextBlockedForVideo === vid) return;
       const gotIt =
         cachedTimedText &&
         cachedTimedText.videoId === vid &&
@@ -316,6 +413,8 @@
     lastVideoId = currentVideoId;
     if (isNewVideo) {
       capturedForVideo = null;
+      desiredTrack = null;
+      timedTextBlockedForVideo = null;
       if (cachedTimedText && cachedTimedText.videoId !== currentVideoId) {
         cachedTimedText = null;
       }
@@ -369,6 +468,8 @@
       lastVideoId = null;
       capturedForVideo = null;
       cachedTimedText = null;
+      desiredTrack = null;
+      timedTextBlockedForVideo = null;
       if (navTimer) clearTimeout(navTimer);
       navTimer = setTimeout(() => extractYtCaptions(true), 350);
     };
@@ -392,6 +493,7 @@
       } else if (event.data?.type === "LT_SELECT_TRACK") {
         capturedForVideo = null;
         cachedTimedText = null;
+        timedTextBlockedForVideo = null;
         triggerPlayerCaptions(event.data.track, true);
       } else if (event.data?.type === "LT_ACTIVATE_DEFAULT_TRACK") {
         const track = event.data.track;

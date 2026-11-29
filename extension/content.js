@@ -99,6 +99,8 @@
     lrcOffsetMs: 0,
     statusMsg: "",
     statusIsError: false,
+    ytDomSubActive: false,
+    biliDomSubActive: false,
     settings: { ...DEFAULT_SETTINGS },
     appearance: { ...DEFAULT_APPEARANCE }
   };
@@ -129,6 +131,7 @@
   function setStatus(msg, isError = false) {
     state.statusMsg = msg;
     state.statusIsError = isError;
+    updatePlayerToggleBtn();
     notifyPopup({ type: "LT_POPUP_STATUS", statusMsg: msg, statusIsError: isError });
   }
 
@@ -252,6 +255,12 @@
   let resizeObserver = null;
   let observedPlayerEl = null;
 
+  let ytObservedCaptionWrap = null;
+  let ytDomObserver = null;
+  let lastYtDomText = "";
+  let ytDomDebounceTimer = null;
+  const ytDomCache = new Map();
+
   let biliObservedWrap = null;
   let biliDomObserver = null;
   let lastBiliUrl = location.href;
@@ -307,8 +316,12 @@
     return Boolean(state.enabled && !state.autoSkipped);
   }
 
+  function hasActiveDuazSubs() {
+    return state.subtitles.length > 0 || state.ytDomSubActive || state.biliDomSubActive;
+  }
+
   function syncNativeSubVisibility() {
-    const shouldHide = isOverlayAllowed() && state.settings.autoHideYtSubs;
+    const shouldHide = isOverlayAllowed() && state.settings.autoHideYtSubs && hasActiveDuazSubs();
     document.body?.classList.toggle("lt-hide-yt-subs", shouldHide);
     document.body?.classList.toggle("lt-is-shorts", isShortsPage());
   }
@@ -446,6 +459,8 @@
     playerToggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
     if (state.autoSkipped) {
       playerToggleBtn.title = `DuazTube Pro: ${state.autoSkipReason || "Tự ẩn do cùng ngôn ngữ (Bấm để bật)"}`;
+    } else if (state.statusIsError && state.statusMsg) {
+      playerToggleBtn.title = `DuazTube Pro: ${state.statusMsg}`;
     } else {
       playerToggleBtn.title = state.enabled
         ? "DuazTube Pro: Đang bật phụ đề (Bấm để tắt)"
@@ -478,9 +493,13 @@
       if (state.activeIndex !== -1) renderOverlay(state.subtitles[state.activeIndex]);
       const needsTrans = state.subtitles.some((s) => s.text && !s.trans);
       if (needsTrans) translateAllSubtitles(state.currentLang);
-    } else if (IS_YT && state.tracks.length > 0) {
-      setStatus("Đang tải phụ đề từ YouTube...", false);
-      window.postMessage({ type: "LT_ACTIVATE_DEFAULT_TRACK", track: state.tracks[state.currentTrackIndex] }, "*");
+    } else if (IS_YT) {
+      if (state.tracks.length > 0) {
+        setStatus("Đang tải phụ đề từ YouTube...", false);
+        window.postMessage({ type: "LT_ACTIVATE_DEFAULT_TRACK", track: state.tracks[state.currentTrackIndex] }, "*");
+      }
+      lastYtDomText = "";
+      handleYtDomTextChange();
     } else if (IS_BILI) {
       lastBiliDomText = "";
       handleBiliDomTextChange();
@@ -508,6 +527,9 @@
       if (state.subtitles.length > 0) {
         checkSubtitleTick();
         if (state.activeIndex !== -1) renderOverlay(state.subtitles[state.activeIndex]);
+      } else if (IS_YT) {
+        lastYtDomText = "";
+        handleYtDomTextChange();
       } else if (IS_BILI) {
         lastBiliDomText = "";
         handleBiliDomTextChange();
@@ -1162,6 +1184,8 @@
     state.subtitles = parsed;
     state.activeIndex = -1;
     state.pausedAtIndex = -1;
+    resetYtDomState();
+    syncNativeSubVisibility();
     if (!state.currentVideoId) state.currentVideoId = meta.videoId || location.href;
 
     const sample = DTLang.sampleSubtitlesEvenly(parsed, 24);
@@ -1274,6 +1298,7 @@
     cancelActiveTranslation();
     ensureOverlayUI();
     state.isLrclibActive = false;
+    state.biliDomSubActive = false;
     state.lrcOffsetMs = 0;
     state.currentVideoId = location.pathname;
     state.tracks = [{ languageCode: "zh-CN", name: "Bilibili Subtitle", isAuto: false }];
@@ -1281,6 +1306,7 @@
     state.subtitles = parsed;
     state.activeIndex = -1;
     state.pausedAtIndex = -1;
+    syncNativeSubVisibility();
 
     const sample = DTLang.sampleSubtitlesEvenly(parsed, 24);
     const dec = await evaluateAndApplyAutoSkip({ subSampleText: sample, trackLang: "zh-CN", title: getVideoMusicMeta().title });
@@ -1315,10 +1341,14 @@
     if (text === lastBiliDomText) return;
     lastBiliDomText = text;
     if (!text) {
+      state.biliDomSubActive = false;
+      syncNativeSubVisibility();
       renderOverlay(null);
       return;
     }
 
+    state.biliDomSubActive = true;
+    syncNativeSubVisibility();
     ensureOverlayUI();
     const cached = biliDomCache.get(text);
     if (cached) {
@@ -1349,12 +1379,14 @@
       lastBiliUrl = location.href;
       cancelActiveTranslation();
       state.isLrclibActive = false;
+      state.biliDomSubActive = false;
       state.lrcOffsetMs = 0;
       state.autoSkipped = false;
       state.subtitles = [];
       state.tracks = [];
       state.activeIndex = -1;
       lastBiliDomText = "";
+      syncNativeSubVisibility();
       renderOverlay(null);
       window.postMessage({ type: "DT_BILI_RESCAN" }, "*");
     }
@@ -1372,6 +1404,8 @@
         biliObservedWrap = null;
         if (biliDomObserver) biliDomObserver.disconnect();
         lastBiliDomText = "";
+        state.biliDomSubActive = false;
+        syncNativeSubVisibility();
         renderOverlay(null);
       }
       return;
@@ -1387,6 +1421,125 @@
   }
 
   if (IS_BILI) setInterval(tickBiliObserver, 250);
+
+  // ============================================================
+  // YOUTUBE LIVE DOM CAPTION FALLBACK (HLS/LIVE/CACHED CAPTIONS)
+  // ============================================================
+  function resetYtDomState() {
+    if (ytDomDebounceTimer) {
+      clearTimeout(ytDomDebounceTimer);
+      ytDomDebounceTimer = null;
+    }
+    lastYtDomText = "";
+    state.ytDomSubActive = false;
+  }
+
+  function readYtSubFromDom() {
+    const container =
+      (ytObservedCaptionWrap && document.contains(ytObservedCaptionWrap) ? ytObservedCaptionWrap : null) ||
+      getPlayerContainer()?.querySelector(".ytp-caption-window-container") ||
+      document.querySelector(".ytp-caption-window-container");
+    if (!container) return "";
+    const segs = container.querySelectorAll(".ytp-caption-segment");
+    if (!segs.length) return "";
+    const raw = Array.from(segs).map((el) => el.textContent.trim()).filter(Boolean).join(" ");
+    return DTLang.cleanSubtitleText(raw);
+  }
+
+  function handleYtDomTextChange() {
+    if (!IS_YT || state.subtitles.length > 0 || !isOverlayAllowed() || state.aiAsrActive || state.isLrclibActive) return;
+    const text = readYtSubFromDom();
+    if (text === lastYtDomText) return;
+    lastYtDomText = text;
+
+    if (!text) {
+      if (ytDomDebounceTimer) { clearTimeout(ytDomDebounceTimer); ytDomDebounceTimer = null; }
+      if (state.ytDomSubActive) {
+        state.ytDomSubActive = false;
+        syncNativeSubVisibility();
+        renderOverlay(null);
+      }
+      return;
+    }
+
+    // Native-language guard for live DOM captions (never translate vi -> vi on VN IP unless manually overridden)
+    const vid = state.currentVideoId || getVideoMusicMeta().videoId;
+    if (state.userLocale && state.settings.autoSkipNativeLang !== false && (!vid || state.manualOverrideVideoId !== vid)) {
+      const heur = DTLang.detectLanguageHeuristic(text);
+      if (heur.lang && heur.confidence >= 0.85) {
+        const skipList = state.userLocale.nativeSkipLangs || [getEffectiveTargetLang()];
+        if (skipList.some((nl) => DTLang.languagesMatch(heur.lang, nl, { strictChinese: true }))) {
+          resetYtDomState();
+          const langInfo = DTLang.getLangInfo(heur.lang);
+          const cc = state.userLocale.countryCode ? `${state.userLocale.countryCode}/` : "";
+          applyAutoSkipState(true, `🌐 Tự ẩn phụ đề (${cc}${langInfo.nativeName} khớp ngôn ngữ video) — bấm logo để bật thủ công`, heur.lang);
+          return;
+        }
+      }
+    }
+
+    state.ytDomSubActive = true;
+    ensureOverlayUI();
+    syncNativeSubVisibility();
+    if (state.statusIsError || /Đang tải phụ đề/i.test(state.statusMsg || "")) {
+      setStatus("⚡ Đang dịch phụ đề trực tiếp từ YouTube", false);
+    }
+
+    if (ytDomCache.has(text)) {
+      renderOverlay({ startMs: 0, endMs: 4000, text, trans: ytDomCache.get(text) });
+      return;
+    }
+
+    renderOverlay({ startMs: 0, endMs: 4000, text, trans: "" });
+
+    if (ytDomDebounceTimer) clearTimeout(ytDomDebounceTimer);
+    ytDomDebounceTimer = setTimeout(() => {
+      ytDomDebounceTimer = null;
+      if (lastYtDomText !== text || state.subtitles.length > 0 || !isOverlayAllowed()) return;
+      const targetLang = getEffectiveTargetLang();
+      sendBgMessage({
+        type: "TRANSLATE_BATCH",
+        texts: [text],
+        sourceLang: state.currentLang || "auto",
+        targetLang,
+        settings: state.settings,
+        videoTitle: getVideoMusicMeta().title
+      }).then((res) => {
+        if (!res?.success || !Array.isArray(res.translations)) return;
+        const tr = res.translations[0] || "";
+        if (ytDomCache.size >= 500) ytDomCache.delete(ytDomCache.keys().next().value);
+        ytDomCache.set(text, tr);
+        if (lastYtDomText === text && state.subtitles.length === 0 && isOverlayAllowed()) {
+          updateOverlayTranslationOnly({ text, trans: tr });
+        }
+      }).catch(() => {});
+    }, 120);
+  }
+
+  function tickYtDomObserver() {
+    if (!IS_YT || !isWatchPage() || state.subtitles.length > 0 || state.aiAsrActive || state.isLrclibActive) return;
+    const player = getPlayerContainer() || document;
+    const wrap = player.querySelector(".ytp-caption-window-container");
+    if (!wrap) {
+      if (ytObservedCaptionWrap) {
+        ytObservedCaptionWrap = null;
+        if (ytDomObserver) ytDomObserver.disconnect();
+        if (state.ytDomSubActive) {
+          resetYtDomState();
+          syncNativeSubVisibility();
+          renderOverlay(null);
+        }
+      }
+      return;
+    }
+    if (wrap !== ytObservedCaptionWrap) {
+      ytObservedCaptionWrap = wrap;
+      if (ytDomObserver) ytDomObserver.disconnect();
+      ytDomObserver = new MutationObserver(handleYtDomTextChange);
+      ytDomObserver.observe(wrap, { childList: true, subtree: true, characterData: true });
+    }
+    handleYtDomTextChange();
+  }
 
   // ============================================================
   // AI WHISPER REALTIME SPEECH-TO-TEXT (BASE64 COMPACT PAYLOAD)
@@ -1500,6 +1653,7 @@
                 }
                 state.subtitles.push(...newItems);
                 state.subtitles.sort((a, b) => a.startMs - b.startMs);
+                syncNativeSubVisibility();
                 renderOverlay(newItems[newItems.length - 1]);
                 notifyPopup({ type: "LT_POPUP_SYNC", subtitles: state.subtitles, activeIndex: state.subtitles.length - 1 });
               }
@@ -1770,9 +1924,15 @@
 
   function retranslateAll() {
     biliDomCache.clear();
+    ytDomCache.clear();
     if (IS_BILI && state.subtitles.length === 0) {
       lastBiliDomText = "";
       handleBiliDomTextChange();
+      return;
+    }
+    if (IS_YT && state.subtitles.length === 0) {
+      lastYtDomText = "";
+      handleYtDomTextChange();
       return;
     }
     if (state.subtitles.length === 0) {
@@ -2396,6 +2556,8 @@
       state.activeIndex = -1;
       state.pausedAtIndex = -1;
       state.currentLang = msg.sourceLang || "auto";
+      resetYtDomState();
+      syncNativeSubVisibility();
       notifyPopup({ type: "LT_POPUP_SYNC", subtitles: state.subtitles, activeIndex: -1 });
       checkSubtitleTick();
       translateAllSubtitles(state.currentLang);
@@ -2496,6 +2658,7 @@
 
       stopAiAsr();
       cancelActiveTranslation();
+      resetYtDomState();
       state.isLrclibActive = false;
       state.lyricsCandidates = [];
       state.activeLyricsCandidateId = "";
@@ -2504,6 +2667,7 @@
       state.rawJson3 = null;
       state.activeIndex = -1;
       state.detectedVideoLang = "";
+      syncNativeSubVisibility();
       renderOverlay(null);
 
       // Evaluate Geo-IP + Native Language Auto-Skip BEFORE activating captions!
@@ -2550,6 +2714,7 @@
 
       stopAiAsr();
       cancelActiveTranslation();
+      resetYtDomState();
       ensureOverlayUI();
       state.isLrclibActive = false;
       state.lrcOffsetMs = 0;
@@ -2557,6 +2722,7 @@
       state.subtitles = parseJson3Events(event.data.data);
       state.activeIndex = -1;
       state.pausedAtIndex = -1;
+      syncNativeSubVisibility();
 
       if (state.subtitles.length > 0) {
         const sample = DTLang.sampleSubtitlesEvenly(state.subtitles, 24);
@@ -2572,6 +2738,21 @@
         state.currentLang = dec.videoLang && dec.videoLang !== "auto"
           ? dec.videoLang
           : (DTLang.normalizeLangCode(event.data.lang) || "auto");
+
+        // Sync active track dropdown only if user switched to a DIFFERENT language in YouTube's gear menu
+        if (event.data.lang && state.tracks.length > 0) {
+          const curTrack = state.tracks[state.currentTrackIndex];
+          if (!curTrack || !DTLang.languagesMatch(curTrack.languageCode, event.data.lang, { strictChinese: true })) {
+            const manualIdx = state.tracks.findIndex(
+              (t) => !t.isAuto && DTLang.languagesMatch(t.languageCode, event.data.lang, { strictChinese: true })
+            );
+            const matchIdx =
+              manualIdx !== -1
+                ? manualIdx
+                : state.tracks.findIndex((t) => DTLang.languagesMatch(t.languageCode, event.data.lang, { strictChinese: true }));
+            if (matchIdx !== -1) state.currentTrackIndex = matchIdx;
+          }
+        }
 
         notifyPopup({
           type: "LT_POPUP_SYNC",
@@ -2590,6 +2771,19 @@
         }
       } else {
         setStatus("Không tìm thấy lời phụ đề.", false);
+      }
+    }
+
+    if (IS_YT && event.data?.type === "LT_TIMEDTEXT_ERROR") {
+      const incomingVid = event.data.videoId || "";
+      if (incomingVid && state.currentVideoId && incomingVid !== state.currentVideoId) return;
+      if (state.subtitles.length > 0 || state.ytDomSubActive || state.autoSkipped) return;
+      syncNativeSubVisibility();
+      const code = Number(event.data.status) || 0;
+      if (code === 429) {
+        setStatus("YouTube đang chặn tải phụ đề (HTTP 429 từ IP mạng hiện tại). Hãy đăng nhập Google trên YouTube, đổi mạng/IPv6 hoặc dùng 🎙 AI Sub / 🎵 Lời nhạc.", true);
+      } else if (code >= 400) {
+        setStatus(`YouTube trả về lỗi HTTP ${code} khi tải phụ đề. Thử chọn lại track hoặc dùng 🎙 AI Sub / 🎵 Lời nhạc.`, true);
       }
     }
 
@@ -2618,8 +2812,9 @@
         if (!playerToggleBtn || !document.contains(playerToggleBtn)) ensurePlayerToggleButton();
         const pc = getPlayerContainer();
         if (pc && pc !== observedPlayerEl) observePlayerChrome(pc);
+        tickYtDomObserver();
       }
-    }, 1000);
+    }, 350);
 
     // Ensure initial page load connects even if injected.js fired before content.js listener attached
     setTimeout(() => {
@@ -2631,19 +2826,21 @@
 
     window.addEventListener("yt-navigate-finish", () => {
       const nextVid = getVideoMusicMeta().videoId;
-      if (nextVid && nextVid === state.currentVideoId && state.subtitles.length > 0) {
+      if (nextVid && nextVid === state.currentVideoId && (state.subtitles.length > 0 || state.autoSkipped || state.tracks.length > 0)) {
         ensureOverlayUI();
         return;
       }
       stopAiAsr();
       cancelActiveTranslation();
       stopSyncTimer();
+      resetYtDomState();
       state.isLrclibActive = false;
       state.autoSkipped = false;
       state.autoSkipReason = "";
       state.manualOverrideVideoId = null;
       state.lrcOffsetMs = 0;
       state.videoEl = null;
+      syncNativeSubVisibility();
       if (isWatchPage()) {
         setTimeout(() => {
           ensureOverlayUI();
