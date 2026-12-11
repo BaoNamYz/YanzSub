@@ -1072,7 +1072,7 @@ async function lrclibSearchRequest(params) {
   const qs = new URLSearchParams(params).toString();
   const res = await fetchWithTimeout(
     `https://lrclib.net/api/search?${qs}`,
-    { headers: { "Lrclib-Client": "YanzSub v3.4.0" } },
+    { headers: { "Lrclib-Client": "YanzSub v3.4.1" } },
     4200
   );
   if (!res.ok) throw new Error(`LRCLIB HTTP ${res.status}`);

@@ -34,7 +34,7 @@ body.lt-hide-yt-subs .bilibili-player-video-subtitle {
   width: fit-content;
   max-width: var(--lt-max-width);
   box-sizing: border-box;
-  z-index: 60;
+  z-index: 2147483640 !important;
 
   display: flex;
   flex-direction: column;
@@ -55,6 +55,25 @@ body.lt-hide-yt-subs .bilibili-player-video-subtitle {
 /* Automatically glides down to very bottom edge when YouTube/Bilibili control bar hides */
 #lt-overlay.lt-controls-hidden:not(.lt-custom-pos) {
   bottom: var(--lt-idle-bottom);
+}
+
+/* Fullscreen safety: stay cleanly above YouTube's 96px fullscreen control bar & never clip behind ytp-fullscreen-grid (z:72) */
+#lt-overlay.lt-in-fullscreen:not(.lt-controls-hidden):not(.lt-custom-pos),
+.ytp-fullscreen #lt-overlay:not(.lt-controls-hidden):not(.lt-custom-pos),
+.ytp-big-mode #lt-overlay:not(.lt-controls-hidden):not(.lt-custom-pos) {
+  bottom: max(var(--lt-bottom), 106px);
+}
+
+#lt-overlay.lt-in-fullscreen.lt-controls-hidden:not(.lt-custom-pos),
+.ytp-fullscreen #lt-overlay.lt-controls-hidden:not(.lt-custom-pos),
+.ytp-big-mode #lt-overlay.lt-controls-hidden:not(.lt-custom-pos) {
+  bottom: 24px;
+}
+
+/* Fixed fallback when mounted directly on document.fullscreenElement */
+#lt-overlay.lt-fullscreen-fixed {
+  position: fixed !important;
+  z-index: 2147483640 !important;
 }
 
 /* Custom dragged position disables bottom-auto-glide */
@@ -158,7 +177,7 @@ body.lt-hide-yt-subs .bilibili-player-video-subtitle {
   pointer-events: none;
   transition: opacity 0.15s ease, transform 0.15s ease;
   white-space: nowrap;
-  z-index: 65;
+  z-index: 2147483641 !important;
 }
 
 #lt-overlay:hover .lt-mini-bar,
@@ -307,7 +326,7 @@ body.lt-hide-yt-subs .bilibili-player-video-subtitle {
 /* --- FULLSCREEN-SAFE DICTIONARY POPUP --- */
 #lt-dict-popup {
   position: fixed;
-  z-index: 2147483640;
+  z-index: 2147483647 !important;
   min-width: 245px;
   max-width: 340px;
   background: linear-gradient(160deg, rgba(16, 22, 38, 0.97) 0%, rgba(23, 32, 56, 0.97) 100%);

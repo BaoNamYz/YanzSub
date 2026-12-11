@@ -283,31 +283,88 @@
   }
 
   function isFullscreen() {
-    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-  }
-
-  function getPlayerContainer() {
+    if (document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement) return true;
     if (IS_YT) {
-      if (isShortsPage()) {
-        return document.querySelector("#shorts-player") || document.querySelector("ytd-reel-video-renderer[is-active] #player-container") || document.getElementById("movie_player");
-      }
-      return document.getElementById("movie_player") || document.querySelector("#player.ytmusic-player-page");
+      if (document.querySelector("ytd-watch-flexy[fullscreen]")) return true;
+      const pc = observedPlayerEl || document.querySelector("ytd-watch-flexy #movie_player") || document.getElementById("movie_player");
+      if (pc?.classList?.contains("ytp-fullscreen")) return true;
     }
     if (IS_BILI) {
-      return document.querySelector(".bpx-player-video-area") || document.querySelector(".bilibili-player-video-area");
+      if (document.querySelector(".bpx-state-full, .bpx-state-web-full, .mode-fullscreen, .mode-webfullscreen")) return true;
     }
-    return null;
+    return false;
+  }
+
+  function isVisibleBox(el) {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 50 && r.height > 50;
   }
 
   function getVideoElement() {
     if (IS_YT) {
       if (isShortsPage()) {
-        return document.querySelector("ytd-reel-video-renderer[is-active] video") || document.querySelector("#shorts-player video") || document.querySelector("video.html5-main-video");
+        return (
+          document.querySelector("ytd-reel-video-renderer[is-active] video") ||
+          document.querySelector("#shorts-player video") ||
+          document.querySelector("video.html5-main-video")
+        );
       }
-      return document.querySelector("video.html5-main-video") || document.querySelector("video");
+      const watchVids = [
+        document.querySelector("ytd-watch-flexy #movie_player video.html5-main-video"),
+        document.querySelector("#player-full-bleed-container video.html5-main-video"),
+        ...document.querySelectorAll("video.html5-main-video"),
+        ...document.querySelectorAll("video")
+      ].filter(Boolean);
+      const visiblePlaying = watchVids.find((v) => isVisibleBox(v) && !v.paused);
+      if (visiblePlaying) return visiblePlaying;
+      const visible = watchVids.find((v) => isVisibleBox(v));
+      return visible || watchVids[0] || null;
     }
     if (IS_BILI) {
       return document.querySelector(".bpx-player-video-wrap video, .bilibili-player-video video, video");
+    }
+    return null;
+  }
+
+  function getPlayerContainer() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement;
+    if (IS_YT) {
+      if (isShortsPage()) {
+        const sCandidates = [
+          state.videoEl?.closest?.(".html5-video-player"),
+          document.querySelector("ytd-reel-video-renderer[is-active] #shorts-player"),
+          document.querySelector("#shorts-player"),
+          document.querySelector("ytd-reel-video-renderer[is-active] #player-container"),
+          document.getElementById("movie_player")
+        ].filter(Boolean);
+        return sCandidates.find(isVisibleBox) || sCandidates[0] || null;
+      }
+
+      const activeVid = getVideoElement();
+      const vidPlayer = activeVid?.closest?.(".html5-video-player");
+      if (vidPlayer && isVisibleBox(vidPlayer)) return vidPlayer;
+
+      const candidates = [
+        document.querySelector("ytd-watch-flexy #movie_player"),
+        document.querySelector("#player-full-bleed-container #movie_player"),
+        document.querySelector("#player-container #movie_player"),
+        ...document.querySelectorAll("#movie_player, .html5-video-player"),
+        document.querySelector("#player.ytmusic-player-page")
+      ].filter(Boolean);
+      const visible = candidates.find(isVisibleBox);
+      if (visible) return visible;
+      if (fsEl && fsEl.tagName !== "VIDEO") return fsEl;
+      return candidates[0] || null;
+    }
+    if (IS_BILI) {
+      const candidates = [
+        fsEl && fsEl.tagName !== "VIDEO" ? (fsEl.querySelector?.(".bpx-player-video-area") || fsEl) : null,
+        document.querySelector(".bpx-player-video-area"),
+        document.querySelector(".bilibili-player-video-area"),
+        document.querySelector(".bpx-player-container")
+      ].filter(Boolean);
+      return candidates.find(isVisibleBox) || candidates[0] || null;
     }
     return null;
   }
@@ -680,19 +737,39 @@
     return true;
   }
 
+  function getOverlayMountHost() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement;
+    if (fsEl) {
+      // Mount directly inside the Fullscreen Top Layer host with position:fixed
+      // so #movie_player's z-index:0 stacking context and overflow:hidden can NEVER clip or hide subtitles!
+      if (fsEl === document.documentElement && document.body) {
+        return { host: document.body, useFixed: true };
+      }
+      if (fsEl.tagName !== "VIDEO") {
+        return { host: fsEl, useFixed: true };
+      }
+    }
+    return { host: getPlayerContainer(), useFixed: false };
+  }
+
   function remountOverlayForStyle() {
     if (!overlayEl) return;
+    const inFs = isFullscreen();
+    overlayEl.classList.toggle("lt-in-fullscreen", inFs);
+
     if (shouldUseBelowDock() && ensureBelowDock()) {
-      if (!belowDockEl.contains(overlayEl)) belowDockEl.appendChild(overlayEl);
+      overlayEl.classList.remove("lt-fullscreen-fixed");
+      if (overlayEl.parentNode !== belowDockEl) belowDockEl.appendChild(overlayEl);
       belowDockEl.style.display = isOverlayAllowed() && overlayEl.style.display !== "none" ? "flex" : "none";
       overlayEl.classList.remove("lt-custom-pos");
       overlayEl.style.left = "";
       overlayEl.style.top = "";
     } else {
       if (belowDockEl) belowDockEl.style.display = "none";
-      const playerContainer = getPlayerContainer();
-      if (playerContainer && !playerContainer.contains(overlayEl)) {
-        playerContainer.appendChild(overlayEl);
+      const { host, useFixed } = getOverlayMountHost();
+      overlayEl.classList.toggle("lt-fullscreen-fixed", Boolean(useFixed));
+      if (host && overlayEl.parentNode !== host) {
+        host.appendChild(overlayEl);
       }
       applyCustomPosToOverlay();
     }
@@ -713,15 +790,28 @@
   }
 
   function updateResponsiveScale(playerEl) {
-    if (!overlayEl || !playerEl) return;
-    const w = playerEl.clientWidth || 960;
-    // Compact cinema scaling: ~0.86 small window, ~0.93 normal 960px, ~1.06 max in 1080p/4K fullscreen
-    const scale = Math.max(0.84, Math.min(1.06, 0.86 + Math.max(0, w - 640) / 4800));
+    if (!overlayEl) return;
+    const inFs = isFullscreen();
+    const w = (playerEl && playerEl.clientWidth) || (inFs ? window.innerWidth : 960);
+    // Compact cinema scaling: ~0.86 small window, ~0.94 normal 960px, up to ~1.22 in 1080p/2K fullscreen
+    const maxScale = inFs ? 1.24 : 1.08;
+    const scale = Math.max(0.84, Math.min(maxScale, 0.86 + Math.max(0, w - 640) / 3600));
     overlayEl.style.setProperty("--lt-scale", scale.toFixed(3));
   }
 
+  let lastKnownFullscreen = false;
+
   function updateControlsHiddenState() {
     if (!overlayEl || !observedPlayerEl) return;
+    const nowFs = isFullscreen();
+    if (nowFs !== lastKnownFullscreen) {
+      lastKnownFullscreen = nowFs;
+      remountOverlayForStyle();
+      updateResponsiveScale(observedPlayerEl);
+      ensurePopupHost();
+    } else {
+      overlayEl.classList.toggle("lt-in-fullscreen", nowFs);
+    }
     if (!state.appearance.autoControlDodge) {
       overlayEl.classList.remove("lt-controls-hidden");
       return;
@@ -749,10 +839,34 @@
     updateResponsiveScale(playerEl);
   }
 
-  document.addEventListener("fullscreenchange", () => {
-    remountOverlayForStyle();
-    if (observedPlayerEl) updateResponsiveScale(observedPlayerEl);
-    ensurePopupHost();
+  let layoutSyncTimer = null;
+  function onFullscreenOrLayoutChange() {
+    const syncNow = () => {
+      if (!isWatchPage()) return;
+      const pc = getPlayerContainer();
+      if (pc && pc !== observedPlayerEl) observePlayerChrome(pc);
+      bindVideoEvents();
+      if (overlayEl) {
+        remountOverlayForStyle();
+        updateResponsiveScale(pc || observedPlayerEl);
+        updateControlsHiddenState();
+        if (isOverlayAllowed() && state.activeIndex !== -1 && state.subtitles[state.activeIndex] && overlayEl.style.display === "none") {
+          renderOverlay(state.subtitles[state.activeIndex]);
+        }
+      }
+      ensurePopupHost();
+    };
+    syncNow();
+    setTimeout(syncNow, 120);
+    setTimeout(syncNow, 420);
+  }
+
+  document.addEventListener("fullscreenchange", onFullscreenOrLayoutChange);
+  document.addEventListener("webkitfullscreenchange", onFullscreenOrLayoutChange);
+  document.addEventListener("mozfullscreenchange", onFullscreenOrLayoutChange);
+  window.addEventListener("resize", () => {
+    if (layoutSyncTimer) clearTimeout(layoutSyncTimer);
+    layoutSyncTimer = setTimeout(onFullscreenOrLayoutChange, 120);
   });
 
   function applyAppearanceToOverlay() {
@@ -802,8 +916,10 @@
       e.preventDefault();
       e.stopPropagation();
       const player = getPlayerContainer();
-      if (!player || !overlayEl) return;
-      const pRect = player.getBoundingClientRect();
+      if (!overlayEl || (!player && !overlayEl.classList.contains("lt-fullscreen-fixed"))) return;
+      const pRect = overlayEl.classList.contains("lt-fullscreen-fixed")
+        ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+        : player.getBoundingClientRect();
       const oRect = overlayEl.getBoundingClientRect();
       dragState = {
         pointerId: e.pointerId,
@@ -903,7 +1019,7 @@
 
   function ensurePopupHost() {
     if (!popupEl) return;
-    const host = document.fullscreenElement || document.webkitFullscreenElement || document.body;
+    const host = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.body;
     if (host && popupEl.parentNode !== host) {
       host.appendChild(popupEl);
     }
@@ -2824,7 +2940,25 @@
       if (isWatchPage()) {
         if (!playerToggleBtn || !document.contains(playerToggleBtn)) ensurePlayerToggleButton();
         const pc = getPlayerContainer();
-        if (pc && pc !== observedPlayerEl) observePlayerChrome(pc);
+        if (pc && pc !== observedPlayerEl) {
+          observePlayerChrome(pc);
+          remountOverlayForStyle();
+        }
+        if (overlayEl) {
+          const expectedHost = shouldUseBelowDock() ? belowDockEl : getOverlayMountHost().host;
+          if (!overlayEl.isConnected || (expectedHost && overlayEl.parentNode !== expectedHost)) {
+            remountOverlayForStyle();
+            updateResponsiveScale(pc || observedPlayerEl);
+          }
+          const nowFs = isFullscreen();
+          if (nowFs !== lastKnownFullscreen) {
+            lastKnownFullscreen = nowFs;
+            remountOverlayForStyle();
+            updateResponsiveScale(pc || observedPlayerEl);
+            ensurePopupHost();
+          }
+        }
+        if (!state.videoEl || !state.videoEl.isConnected) bindVideoEvents();
         tickYtDomObserver();
       }
     }, 350);
